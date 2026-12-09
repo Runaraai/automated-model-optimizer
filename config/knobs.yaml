@@ -1,0 +1,49 @@
+# Tunable serving knobs per engine, for `tune` (bounded search, successive halving).
+#   app_kwarg            the kwarg name in ../app-runara-ai/convex/lib/optimizerServing.ts (null if none)
+#   app_mapped           false -> a winning value cannot be expressed in an emitted option yet (report as app gap)
+#   requires_quality_gate  true for anything that changes numerics
+#   values / range       the search space; `from: layer1` means values come from kernels.json
+# Flag names for trtllm and atom are from their CLIs as we know them and are unverified
+# against a pinned install; `tune` must read `--help` in the env before using them.
+vllm:
+  max_num_seqs:            {app_kwarg: max_num_seqs, app_mapped: true, values: [32, 64, 128, 256, 512]}
+  max_num_batched_tokens:  {app_kwarg: max_num_batched_tokens, app_mapped: true, values: [2048, 4096, 8192, 16384]}
+  gpu_memory_utilization:  {app_kwarg: gpu_memory_utilization, app_mapped: true, values: [0.85, 0.90, 0.95]}
+  enable_prefix_caching:   {app_kwarg: enable_prefix_caching, app_mapped: true, values: [true, false]}
+  block_size:              {app_kwarg: block_size, app_mapped: true, values: [16, 32, 64]}
+  compilation_config:      {app_kwarg: compilation_config, app_mapped: true, values: ["default", {cudagraph_capture_sizes: [1, 2, 4, 8, 16, 32, 64, 128, 256]}]}
+  attention_backend:       {app_kwarg: attention_backend, app_mapped: true, from: layer1}
+  moe_backend:             {app_kwarg: moe_backend, app_mapped: true, from: layer1}
+  linear_backend:          {app_kwarg: linear_backend, app_mapped: true, from: layer1}
+  kv_cache_dtype:          {app_kwarg: kv_cache_dtype, app_mapped: true, values: [auto, fp8], requires_quality_gate: true}
+  quantization:            {app_kwarg: quantization, app_mapped: true, values: [null, fp8], requires_quality_gate: true}
+  enable_chunked_prefill:  {app_kwarg: null, app_mapped: false, values: [true, false]}
+  enable_eplb:             {app_kwarg: null, app_mapped: false, values: [false, true], note: "only when `balance` recommends it"}
+sglang:
+  max_running_requests:    {app_kwarg: max_running_requests, app_mapped: true, values: [32, 64, 128, 256, 512]}
+  mem_fraction_static:     {app_kwarg: mem_fraction_static, app_mapped: true, values: [0.80, 0.85, 0.90]}
+  cuda_graph_max_bs_decode: {app_kwarg: cuda_graph_max_bs_decode, app_mapped: true, values: [32, 64, 128, 256]}
+  page_size:               {app_kwarg: page_size, app_mapped: true, values: [1, 16, 64]}
+  disable_radix_cache:     {app_kwarg: disable_radix_cache, app_mapped: true, values: [false, true]}
+  stream_interval:         {app_kwarg: stream_interval, app_mapped: true, values: [1, 4, 8]}
+  attention_backend:       {app_kwarg: attention_backend, app_mapped: true, from: layer1}
+  moe_runner_backend:      {app_kwarg: moe_runner_backend, app_mapped: true, from: layer1}
+  kv_cache_dtype:          {app_kwarg: kv_cache_dtype, app_mapped: true, values: [auto, fp8_e4m3], requires_quality_gate: true}
+  quantization:            {app_kwarg: quantization, app_mapped: true, values: [null, fp8], requires_quality_gate: true}
+  chunked_prefill_size:    {app_kwarg: null, app_mapped: false, values: [2048, 4096, 8192, 16384]}
+  schedule_policy:         {app_kwarg: null, app_mapped: false, values: [fcfs, lpm]}
+  moe_backend:             {app_kwarg: null, app_mapped: false, from: layer1, note: "Layer 1 SGLang lookups select it; the app does not map it yet"}
+  fp8_gemm_backend:        {app_kwarg: null, app_mapped: false, from: layer1}
+trtllm:
+  # The app's catalog loader does not accept trtllm options today: every knob is app_mapped false.
+  max_batch_size:          {app_kwarg: null, app_mapped: false, values: [32, 64, 128, 256]}
+  max_num_tokens:          {app_kwarg: null, app_mapped: false, values: [2048, 4096, 8192, 16384]}
+  kv_cache_free_gpu_memory_fraction: {app_kwarg: null, app_mapped: false, values: [0.80, 0.90]}
+  enable_chunked_prefill:  {app_kwarg: null, app_mapped: false, values: [true, false]}
+  kv_cache_dtype:          {app_kwarg: null, app_mapped: false, values: [auto, fp8], requires_quality_gate: true}
+  moe_backend:             {app_kwarg: null, app_mapped: false, from: layer1}
+atom:
+  # ROCm ATOM: the app only accepts it for qwen3-30b-a3b bf16 on MI325X/MI350X/MI355X.
+  max_num_seqs:            {app_kwarg: null, app_mapped: false, values: [64, 128, 256]}
+  gpu_memory_utilization:  {app_kwarg: null, app_mapped: false, values: [0.85, 0.90]}
+  kv_cache_dtype:          {app_kwarg: null, app_mapped: false, values: [auto, fp8], requires_quality_gate: true}
