@@ -12,17 +12,19 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from . import paths as _paths
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def repo_root() -> Path:
-    return REPO_ROOT
+    """Delegates to onboard.paths (honours ONBOARD_ROOT)."""
+    return _paths.repo_root()
 
 
 def runs_root() -> Path:
-    """runs/ under the repo, or $ONBOARD_RUNS (tests point this at a temp dir)."""
-    env = os.environ.get("ONBOARD_RUNS")
-    return Path(env) if env else REPO_ROOT / "runs"
+    """Delegates to onboard.paths (honours ONBOARD_RUNS, then ONBOARD_ROOT)."""
+    return _paths.runs_dir()
 
 
 def slugify(repo: str) -> str:

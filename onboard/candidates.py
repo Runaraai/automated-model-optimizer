@@ -74,9 +74,19 @@ def load_versions() -> dict:
     if y is None:
         return {"_missing": True}
     out: dict = {}
-    if isinstance(y.get("engines"), list):
-        for e in y["engines"]:
-            out.setdefault(e.get("vendor"), {})[e.get("engine")] = e
+    pins = y.get("pins") if isinstance(y.get("pins"), list) else y.get("engines") if isinstance(y.get("engines"), list) else None
+    if pins is not None:
+        # PART A's shape: a list of pins. Keep the `default: true` pin per vendor+engine, else the first one.
+        for e in pins:
+            if not isinstance(e, dict):
+                continue
+            slot = out.setdefault(e.get("vendor"), {})
+            cur = slot.get(e.get("engine"))
+            if cur is None or (e.get("default") and not cur.get("default")):
+                rec = dict(e)
+                inst = rec.get("install") or {}
+                rec.setdefault("image", rec.get("verified_image") or inst.get("image"))
+                slot[e.get("engine")] = rec
     else:
         for vendor, engines in y.items():
             if isinstance(engines, dict):

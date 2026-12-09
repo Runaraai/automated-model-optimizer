@@ -53,14 +53,18 @@ def load_cards() -> dict:
     """
     cards = {k: dict(v) for k, v in BUILTIN.items()}
     y = load_yaml(repo_root() / "config" / "cards.yaml") or {}
-    y = y.get("cards", y) if isinstance(y, dict) else {}
-    for cid, v in (y or {}).items():
+    y = y.get("cards", y) if isinstance(y, dict) else y
+    if isinstance(y, list):  # PART A's shape: a list of {id: ..., ...}
+        y = {v["id"]: v for v in y if isinstance(v, dict) and v.get("id")}
+    elif not isinstance(y, dict):
+        y = {}
+    for cid, v in y.items():
         if not isinstance(v, dict):
             continue
         rec = cards.setdefault(cid, {"vendor": vendor_of(cid), "gpus_per_node": 8})
-        if "memory_bytes" in v:
+        if v.get("memory_bytes") is not None:
             rec["memory_bytes"] = int(v["memory_bytes"])
-        elif "memory_gb" in v:
+        elif v.get("memory_gb") is not None:
             rec["memory_bytes"] = int(float(v["memory_gb"]) * GiB)
         for k in ("vendor", "gpus_per_node"):
             if k in v:

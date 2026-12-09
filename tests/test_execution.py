@@ -156,6 +156,7 @@ def test_tune_successive_halving(root, fake, capsys):
 
 
 def test_tune_builtin_when_no_knobs(root):
+    (root / "config" / "knobs.yaml").unlink(missing_ok=True)   # PART B ships knobs.yaml; this test is about its absence
     space, src = tune.search_space("sglang")
     assert "max_running_requests" in space and src.startswith("built-in")
     with pytest.raises(engines.CandidateError):

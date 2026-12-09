@@ -26,9 +26,13 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("blocked", out)
             rc, out = run("--batch", B, "candidates", M)
             c = json.loads((tmp / B / M / "candidates.json").read_text())
-            for card in ("nvidia-h100-80gb-hbm3", "amd-mi355x"):
-                precs = {x["precision"] for x in c["candidates"] if x["card"] == card}
-                self.assertEqual(precs, {"bf16", "fp8"}, card)       # fp8 survives the cap
+            precs = {x["precision"] for x in c["candidates"] if x["card"] == "nvidia-h100-80gb-hbm3"}
+            self.assertEqual(precs, {"bf16", "fp8"})                 # fp8 survives the cap
+            # AMD pins have no verified container image yet (config/versions.yaml: needs: find image),
+            # so every AMD engine is rejected with that reason instead of producing a candidate.
+            amd = [x for x in c["rejected"] if x.get("card") == "amd-mi355x"]
+            self.assertTrue(amd and all("not verified" in x["reason"] for x in amd))
+            self.assertFalse([x for x in c["candidates"] if x["card"] == "amd-mi355x"])
             self.assertTrue(all(x["gpus"] == 1 for x in c["candidates"]))
             fp8w = next(x for x in c["candidates"] if x["precision"] == "fp8")
             self.assertEqual(fp8w["engine_kwargs"].get("quantization"), "fp8")

@@ -5,6 +5,8 @@ from onboard import fit as F
 from onboard.profile import build_profile
 from tests.harness import CONFIGS, TempRuns, run
 
+from onboard.cards import load_cards
+
 GiB = 1024 ** 3
 
 
@@ -81,8 +83,9 @@ class FitTests(unittest.TestCase):
         self.assertEqual(r["kv_bytes_per_token"], 36 * 2 * 8 * 128 * 2)  # 147456
         single = r["configs"][0]
         self.assertEqual(single["layout"], "single")
-        usable = 80 * GiB * 0.90
-        workspace = 3 * GiB + 0.02 * 80 * GiB
+        mem = load_cards()["nvidia-h100-80gb-hbm3"]["memory_bytes"]   # 85,520,809,984 B (79.6 GiB) from config/cards.yaml
+        usable = mem * 0.90
+        workspace = 3 * GiB + 0.02 * mem
         budget = usable - 8_190_427_136 * 2 - workspace
         self.assertEqual(single["kv_tokens_per_gpu"], int(budget / 147456))
         self.assertEqual(single["max_context"], 40960)          # capped by max_position_embeddings

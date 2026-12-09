@@ -30,7 +30,9 @@ def hosts_file() -> Path:
 
 
 def runs_dir() -> Path:
-    return repo_root() / "runs"
+    """runs/ under the repo root; ONBOARD_RUNS overrides it alone (PART B's tests use it)."""
+    env = os.environ.get("ONBOARD_RUNS")
+    return Path(env).resolve() if env else repo_root() / "runs"
 
 
 def slug(repo_or_name: str) -> str:
