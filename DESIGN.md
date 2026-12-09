@@ -1,4 +1,4 @@
-# runara-onboard: design contract
+# automated-model_optimizer: design contract
 
 Onboard 10 to 15 open-weight models at a time. For each model and each target
 card, choose the inference engine, engine version, parallelism, kernel backends
@@ -34,7 +34,7 @@ instructions and the workflow all follow it. Change it first, then the code.
 ## Directory layout
 
 ```
-runara-onboard/
+automated-model_optimizer/
   DESIGN.md                 this contract
   README.md                 quickstart
   onboard/                  Python package, CLI: python -m onboard <verb>
@@ -81,6 +81,7 @@ JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
 | `bench <slug> --candidate N --host H` | layer4-m0 arms at the point-placement load levels | bench/<N>/ |
 | `quality <slug> --candidate N` | output quality gate against the default arm and a reference | quality/<N>.json |
 | `emit <slug>` | catalog options in the app's `m0-multivendor-catalog.json` option schema plus provenance | emit/options.json |
+| `report --batch B` | the before/after comparison: per model x card x workload, the concurrency ladder for baseline, engine-default and optimised arms, ratios, SLO crossover | runs/<batch>/REPORT.json, REPORT.md |
 | `status --batch B` | table of every model x stage with state and next action | stdout |
 | `state <slug> set <stage> <status> [--reason]` | the only way agents change state | state.json |
 
@@ -141,6 +142,43 @@ open-loop points include at least one at or just above saturation. Use the rule
 in `../runara-bench/docs/protocols/point-placement.md` once it exists; until
 then 25, 60, 90, 100 and 110 percent of measured saturation with at least 1000
 requests per point near the knee.
+
+## Before and after: the results every batch must show
+
+The headline output of a batch is a before/after comparison, per model, per
+card, per workload, across a concurrency ladder. Nothing else replaces it.
+
+**Arms measured in the same session on the same host:**
+
+| arm | what it is |
+|---|---|
+| `baseline` (before) | vLLM at the pinned version with its defaults on the same GPUs and precision: `vllm serve <model> --tensor-parallel-size N` and nothing else. This is what a customer gets without us. |
+| `engine-default` | each other candidate engine with its own defaults (SGLang, TRT-LLM, ATOM), so the engine choice alone is visible. |
+| `optimised` (after) | the chosen engine, version, parallelism, kernel flags and tuned knobs that `emit` will publish. |
+
+Same model files, same GPUs, same precision unless the optimised arm's
+precision change passed the quality gate. When precision changes, both the
+bf16-optimised and the lower-precision optimised arm are shown, so the gain
+from tuning and the gain from precision are separable.
+
+**Workloads** are layer4-m0's definitions (chat, rag, batch, and any the batch
+adds), with input and output length distributions recorded in the report.
+
+**Concurrency ladder** (closed loop): 1, 4, 16, 32, 64, 128 concurrent
+requests, plus 256 when the arm's KV capacity allows. A level is recorded as
+`unsupported` with the reason when the server cannot admit it. Each level
+runs at least max(200, 10 x concurrency) requests after a warm-up. Per level:
+output tokens/s, requests/s, TTFT p50/p99, TPOT p50/p90, ITL p99, end-to-end
+p50/p99, failures, and GPU memory. The open-loop points in the previous
+section are measured as well, for the planner.
+
+**Report:** `report --batch B` writes `runs/<batch>/REPORT.json` and
+`REPORT.md`. Per model x card x workload: a table of the ladder for every arm,
+the optimised/baseline ratio at each concurrency for throughput and for
+p99 TTFT and TPOT, and the concurrency at which each arm stops meeting a
+stated SLO. It names the host, the session and the source run files. A
+cross-host comparison is never shown without a note. The catalog-publisher
+also renders it as a page for people.
 
 ## Output to the app
 
