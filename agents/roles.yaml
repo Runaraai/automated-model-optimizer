@@ -1,0 +1,122 @@
+# Frontmatter for the Claude Code subagent definitions in .claude/agents/.
+# The body of each definition is agents/<name>.md, copied verbatim by
+# scripts/sync_agents.py. Edit the body there and this file for frontmatter,
+# then run: python3 scripts/sync_agents.py
+#
+# Supported keys used here: name, description, tools, model. Tools are least
+# privilege per role. No role gets Edit or Write: agents change state only
+# through `python -m onboard state ...` and produce results only through CLI
+# verbs, never by hand-editing files.
+
+coordinator:
+  description: >-
+    Runs a runara-onboard batch: reads the batch file, plans which models go to
+    which hosts, keeps GPU stages on one host one at a time, enforces the batch
+    budget, decides when to stop, and writes the final batch table and the
+    list of human actions. Use for the plan, schedule and report steps of the
+    onboard-batch workflow.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+intake-analyst:
+  description: >-
+    Resolves a Hugging Face repo to a pinned revision, downloads weights on the
+    GPU host, and builds the model profile (family, dense or MoE, attention
+    kind, params, layer geometry). Use for the resolve, download and intake
+    stages of runara-onboard.
+  tools: Read, Grep, Glob, Bash, WebFetch
+  model: inherit
+
+fit-planner:
+  description: >-
+    Computes memory fit and feasible parallelism (TP, EP, DP-attention, PP,
+    replicas) per card and precision, then assembles the pruned candidate list
+    from fit, support, kernels and balance. Use for the fit and candidates
+    stages of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+engine-scout:
+  description: >-
+    Builds the engine x version x card support matrix from each engine's own
+    model registry, verifies pinned image tags and wheels exist, and reads
+    engine release notes when a model is newer than the pinned engine. Use for
+    the support stage of runara-onboard and for `versions verify`.
+  tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
+  model: inherit
+
+env-builder:
+  description: >-
+    Checks hosts (ssh, GPU probe, memory per GPU, disk, docker) and creates the
+    pinned engine environments on them; owns host hygiene (no stray servers,
+    free GPUs, disk headroom). Use before any GPU stage of runara-onboard on a
+    host.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+kernel-selector:
+  description: >-
+    Maps a model's operators to Layer 1 units and geometries, checks Layer 1
+    lookup coverage, decides whether missing cells are worth a sweep and
+    requests it, and translates measured winners into engine flags the app
+    already maps. Use for the kernels stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+moe-balancer:
+  description: >-
+    For MoE models, measures expert-load imbalance (gamma = busiest rank /
+    mean) and decides EPLB and the redundant-expert count only on evidence,
+    with its memory cost, following Impala AI's Wide-EP method. Use for the
+    balance stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash, WebFetch
+  model: inherit
+
+launch-tester:
+  description: >-
+    Launches each candidate server on its host, records start-up phases with
+    the runara-bench B1 protocol, runs smoke prompts and stops the server. Use
+    for the launch stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+config-tuner:
+  description: >-
+    Runs a bounded successive-halving search over the serving knobs in
+    config/knobs.yaml for launched candidates, and stops when gains fall below
+    the measured noise floor. Use for the tune stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+benchmarker:
+  description: >-
+    Runs the layer4-m0 arms (default, capped, selected) for tuned candidates,
+    with a same-session saturation probe and load points at and above
+    saturation. Use for the bench stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+quality-gate:
+  description: >-
+    Checks output quality for any choice that changes numerics (fp8, nvfp4,
+    mxfp4, fp8 KV, kernel swaps) against the default arm and a reference, with
+    stated thresholds. Use for the quality stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+catalog-publisher:
+  description: >-
+    Emits catalog options in the app's measured optimizer schema with full
+    provenance, and prepares (never runs) the seeding command for a human. Use
+    for the emit stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
+
+verifier:
+  description: >-
+    Adversarial reviewer for a runara-onboard model: traces every number to a
+    run file, checks every refusal carries the engine's text, finds forced or
+    unmapped flags and unflagged cross-host comparisons, and sends a stage
+    back with a reason. Use for the review stage of runara-onboard.
+  tools: Read, Grep, Glob, Bash
+  model: inherit
