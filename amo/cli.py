@@ -60,7 +60,7 @@ def _add_globals_everywhere(parser: argparse.ArgumentParser, top: bool = True) -
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    fn = getattr(args, "fn", None)
+    fn = getattr(args, "fn", None) or getattr(args, "func", None)   # PART A verbs set fn, PART B verbs set func
     if fn is None:
         parser.print_help()
         return 2
