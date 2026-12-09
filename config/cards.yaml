@@ -1,0 +1,105 @@
+# Card facts. Ids are exactly the hardware ids the app and Layer 1 use.
+# memory_bytes: measured (layer1 hardware_profile.json or a run.json "gpu" line) where we have it;
+# otherwise the vendor spec, marked memory_source: spec. fit (PART B) must leave headroom; this is the raw size.
+# layer1_id: the folder under ../layer1/results/ if this card has Layer 1 results locally (null = none on this machine;
+# H100/A100 sweeps may exist on other branches or in the bucket, see the rank-ep-tp-gaps memory note on results/ being gitignored).
+cards:
+  - id: nvidia-h100-80gb-hbm3
+    vendor: nvidia
+    name: H100 80GB HBM3 (SXM5)
+    arch: sm90
+    memory_bytes: 85520809984        # 79.6 GiB as reported by nvidia-smi on SXM5 boxes (80 GB class)
+    memory_source: spec
+    interconnect: NVLink 4 / NVSwitch (900 GB/s per GPU) on SXM; the PCIe and NVL cards are different ids
+    layer1_id: null
+  - id: nvidia-b200
+    vendor: nvidia
+    name: B200
+    arch: sm100
+    memory_bytes: 191503007744
+    memory_source: layer1/results/nvidia-b200/hardware_profile.json
+    interconnect: NVLink 5 (1.8 TB/s per GPU)
+    layer1_id: nvidia-b200
+  - id: nvidia-rtx-pro-6000-blackwell-server-edition
+    vendor: nvidia
+    name: RTX PRO 6000 Blackwell Server Edition
+    arch: sm120
+    memory_bytes: 102071664640
+    memory_source: layer1/results/nvidia-rtx-pro-6000-blackwell-server-edition/hardware_profile.json
+    interconnect: PCIe only (Gen4 or Gen5 depending on host; no NVLink)
+    layer1_id: nvidia-rtx-pro-6000-blackwell-server-edition
+  - id: nvidia-rtx-pro-6000-blackwell-workstation-edition
+    vendor: nvidia
+    name: RTX PRO 6000 Blackwell Workstation Edition
+    arch: sm120
+    memory_bytes: 102071664640
+    memory_source: spec (same 96 GB GDDR7 as the server edition)
+    interconnect: PCIe only
+    layer1_id: null
+  - id: nvidia-a100-sxm4-80gb
+    vendor: nvidia
+    name: A100 SXM4 80GB
+    arch: sm80
+    memory_bytes: 85899345920
+    memory_source: spec
+    interconnect: NVLink 3 (600 GB/s) on SXM; A100 PCIe 80GB hosts on Vast are PCIe only and vary by host (runara-bench B2-B4)
+    layer1_id: null
+  - id: nvidia-l40s
+    vendor: nvidia
+    name: L40S
+    arch: sm89
+    memory_bytes: 47667740672
+    memory_source: layer1/results/nvidia-l40s/hardware_profile.json
+    interconnect: PCIe Gen4
+    layer1_id: nvidia-l40s
+  - id: nvidia-gb10
+    vendor: nvidia
+    name: GB10 (development box)
+    arch: sm121
+    memory_bytes: null               # unified memory pool, not discrete VRAM
+    memory_source: layer1/results/nvidia-gb10/hardware_profile.json (unified_memory true)
+    interconnect: none (single chip)
+    layer1_id: nvidia-gb10
+    notes: development role in layer1 hardware_roles.json; never a production target
+  - id: amd-mi325x
+    vendor: amd
+    name: Instinct MI325X
+    arch: gfx942
+    memory_bytes: 274545098752       # 261824 MiB, from layer4-m0 run.json versions.gpu
+    memory_source: ../layer4-m0/results/amd-mi325x-accepted/m0/vllm/olmoe-1b-7b/bf16/rag/selected/run.json
+    interconnect: Infinity Fabric (xGMI)
+    layer1_id: null
+  - id: amd-mi350x
+    vendor: amd
+    name: Instinct MI350X
+    arch: gfx950
+    memory_bytes: 309237645312       # 288 GB spec (app docs/optimizer/amd-catalog.md)
+    memory_source: spec
+    interconnect: Infinity Fabric (xGMI)
+    layer1_id: null
+  - id: amd-mi355x
+    vendor: amd
+    name: Instinct MI355X
+    arch: gfx950
+    memory_bytes: 309237645312       # 288 GB spec; same gfx950 as MI350X but a different card id (app docs)
+    memory_source: spec
+    interconnect: Infinity Fabric (xGMI)
+    layer1_id: null
+  - id: google-tpu-v6e
+    vendor: google
+    name: TPU v6e (per chip)
+    arch: tpu-v6e
+    memory_bytes: 33550237184
+    memory_source: layer1/results/google-tpu-v6e/hardware_profile.json
+    interconnect: ICI
+    layer1_id: google-tpu-v6e
+    in_scope: false
+  - id: aws-neuron-trn2
+    vendor: aws
+    name: Trainium2 (per logical NeuronCore device as Layer 1 sees it)
+    arch: trn2
+    memory_bytes: 25769803776
+    memory_source: layer1/results/aws-neuron-trn2/hardware_profile.json
+    interconnect: NeuronLink
+    layer1_id: aws-neuron-trn2
+    in_scope: false
