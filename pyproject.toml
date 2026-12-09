@@ -1,0 +1,12 @@
+[project]
+name = "runara-onboard"
+version = "0.1.0"
+description = "Bulk model onboarding: downloads, engine environments and an agentic optimisation workflow that emits measured catalog options."
+requires-python = ">=3.10"
+dependencies = ["pyyaml>=6"]
+
+[project.scripts]
+onboard = "onboard.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

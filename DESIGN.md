@@ -1,0 +1,163 @@
+# runara-onboard: design contract
+
+Onboard 10 to 15 open-weight models at a time. For each model and each target
+card, choose the inference engine, engine version, parallelism, kernel backends
+and serving settings, prove the choice by measurement, and emit options the
+Runara app's measured optimizer catalog already understands.
+
+This file is the contract between the parts of the repo. The CLI, the agent
+instructions and the workflow all follow it. Change it first, then the code.
+
+## Principles
+
+1. **Measured or absent.** Every number in an output points at a run file that
+   produced it. A missing measurement is recorded as missing, never filled in.
+   Unsupported (refused by the engine, out of memory) is a result with the
+   engine's own error text, not a skip.
+2. **Reuse the layers, do not re-implement them.** Kernel characterization is
+   `../layer1`; routing profiles `../layer1.5`; pricing `../layer2`; live
+   profiling `../layer3`; request-level serving runs `../layer4-m0` (arms
+   default, capped, selected); GPU rental `../runara-bench`. This repo
+   orchestrates them for many models at once and owns only what none of them
+   does: downloads, environments, the per-model state machine, the knob search
+   and the hand-off to the app.
+3. **Deterministic tools, judgment in agents.** Everything that can be computed
+   (memory fit, support matrices, state transitions, guardrails, output schema)
+   is a CLI command with tests. Agents decide what to try next, read errors,
+   and write findings. An agent never edits a result file by hand.
+4. **Pinned versions, verified tags.** An engine version is only usable after
+   its container tag or wheel was checked to exist. An untagged image already
+   cost three failed rentals.
+5. **Bounded spend.** Every GPU step has a time and cost ceiling stated before
+   it starts. Vast rentals go through `runara-bench` and its guardrails.
+
+## Directory layout
+
+```
+runara-onboard/
+  DESIGN.md                 this contract
+  README.md                 quickstart
+  onboard/                  Python package, CLI: python -m onboard <verb>
+  config/
+    versions.yaml           engine x vendor pins (image or wheel, verified flag, evidence)
+    cards.yaml              card facts: vendor, memory GB, interconnect, arch
+    knobs.yaml              per engine: tunable serving knobs, ranges, app flag names
+  hosts/
+    hosts.example.yaml      committed template
+    hosts.yaml              REAL ssh details, gitignored
+  batches/<batch-id>.yaml   a batch: models + target cards + budget
+  runs/<batch-id>/<model-slug>/   per-model working state (gitignored except summaries)
+     state.json             the state machine record (see below)
+     profile.json  fit.json  support.json  kernels.json  balance.json
+     launch/  tune/  bench/  quality/  emit/
+  agents/<role>.md          human-readable checklist per agent (source of truth)
+  .claude/agents/<role>.md  Claude Code subagent definitions (frontmatter + checklist)
+  .claude/workflows/onboard-batch.js   the orchestrating workflow
+  tests/                    run without GPUs or network
+```
+
+## CLI verbs (python -m onboard ...)
+
+All verbs take `--batch <id>` and/or `--model <slug>` where relevant, write
+JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
+`--dry-run` is the default for anything that spends money or GPU time;
+`--execute` is required to act.
+
+| verb | does | writes |
+|---|---|---|
+| `hosts list / check <name>` | read hosts.yaml; ssh reachability, GPU probe (nvidia-smi / rocm-smi / neuron-ls), disk, docker | runs/_hosts/<name>.json |
+| `versions verify` | check every pinned image tag / wheel exists (registry API, pip index); set `verified` | config/versions.yaml (verified + checked_at) |
+| `env create <engine> --vendor V --host H` | pull the pinned image or build a uv venv on the host; smoke import; record exact versions | runs/_envs/<host>/<engine>.json |
+| `hf resolve <repo>` | pin revision sha, list files and sizes per precision variant, gated/licence, trust_remote_code | runs/<b>/<m>/hf.json |
+| `hf download <repo> --host H` | download on the HOST (not the laptop), HF_HUB_DISABLE_XET=1, 16 workers, allow-patterns per precision, resume, sha manifest, disk check first | runs/<b>/<m>/download.json |
+| `intake <slug>` | parse config.json into a model profile: family, dense or MoE, attention kind (MHA/GQA/MLA/sparse/linear/hybrid), params, active params, experts, layer geometry per Layer 1 unit | profile.json |
+| `fit <slug>` | per card: weight memory per precision, KV bytes per token, minimal GPUs, feasible TP / EP / DP-attention / PP, max context at given KV budget | fit.json |
+| `support <slug>` | engine x version x card support from the engine's own model registry (run inside the env), quantization support, refusal text | support.json |
+| `kernels <slug>` | map operators to Layer 1 units and geometries, check `../layer1/results/<hw>/<stack>/lookup.json` coverage, write the missing-cell sweep config, translate winners to engine flags | kernels.json |
+| `balance <slug>` | MoE only: expert-load imbalance (gamma = busiest rank / mean) from a short run with expert-load logging; EPLB on/off and redundant-expert count with its memory cost | balance.json |
+| `candidates <slug>` | the pruned candidate list: engine, version, card, parallelism, precision, kernel flags | candidates.json |
+| `launch <slug> --candidate N --host H` | start the server, record start-up phases (runara-bench B1 protocol), smoke prompts, stop | launch/<N>.json |
+| `tune <slug> --candidate N --host H` | bounded knob search (successive halving on one probe load) over config/knobs.yaml | tune/<N>.json |
+| `bench <slug> --candidate N --host H` | layer4-m0 arms at the point-placement load levels | bench/<N>/ |
+| `quality <slug> --candidate N` | output quality gate against the default arm and a reference | quality/<N>.json |
+| `emit <slug>` | catalog options in the app's `m0-multivendor-catalog.json` option schema plus provenance | emit/options.json |
+| `status --batch B` | table of every model x stage with state and next action | stdout |
+| `state <slug> set <stage> <status> [--reason]` | the only way agents change state | state.json |
+
+## Per-model state machine
+
+`state.json`:
+
+```json
+{"model": "qwen3-30b-a3b", "batch": "2026-12-b1", "hf_repo": "Qwen/Qwen3-30B-A3B",
+ "revision": "<sha>", "stages": {"intake": {"status": "done", "at": "...", "by": "intake-analyst",
+ "outputs": ["profile.json"], "reason": ""}, "...": {}}}
+```
+
+Stages in order: `resolve, download, intake, fit, support, kernels, balance,
+candidates, launch, tune, bench, quality, emit, review`.
+
+Statuses: `pending, running, done, skipped, blocked, failed`. `skipped` and
+`blocked` need a reason (`balance` is skipped for dense models; `blocked` names
+what is missing, such as a host or a Layer 1 sweep). A stage may start only
+when every earlier stage is `done` or `skipped`. `state set` enforces this.
+
+## Batch file
+
+```yaml
+id: 2026-12-b1
+models:
+  - repo: Qwen/Qwen3-30B-A3B
+    precisions: [bf16, fp8]
+  - repo: deepseek-ai/DeepSeek-V4-Flash
+    precisions: [fp8, nvfp4]
+cards: [nvidia-h100-80gb-hbm3, amd-mi355x]
+engines: {nvidia: [vllm, sglang, trtllm], amd: [vllm, sglang, atom]}
+workloads: [chat, rag]
+budget: {usd_total: 150, usd_per_model: 15, gpu_hours_per_model: 4}
+hosts: [h100-a, mi355x-a]          # names from hosts.yaml; or "rent:<card>" for runara-bench
+```
+
+## Optimisation, in order of how much each step usually matters
+
+1. **Engine and version** that runs the model at all (support), then the one
+   that is fastest at the target workload (bench).
+2. **Precision and KV cache dtype** (bf16, fp8, nvfp4, mxfp4; fp8 KV), behind the
+   quality gate.
+3. **Parallelism**: TP, EP, DP-attention, PP; replicas per node.
+4. **Kernel backends** from Layer 1 winners: attention, MoE, linear, MLA, mapped
+   to engine flags. Only flags the app's `convex/lib/optimizerServing.ts`
+   already maps may appear in an emitted option; new flags are a reported gap.
+5. **MoE expert balance** (from Impala AI's Wide-EP post, 2026-12-07): measure
+   gamma; EPLB with redundant experts only when gamma stays high across the
+   window and HBM headroom allows (memory = R x MoE layers x bytes per expert / GPUs).
+6. **Serving knobs**: max sequences, batched tokens, chunked prefill, memory
+   fraction, CUDA graph sizes, prefix caching.
+
+## Load points (from runara-bench B4 and the G series)
+
+Saturation is measured first in the same session (closed-loop probe), then
+open-loop points include at least one at or just above saturation. Use the rule
+in `../runara-bench/docs/protocols/point-placement.md` once it exists; until
+then 25, 60, 90, 100 and 110 percent of measured saturation with at least 1000
+requests per point near the knee.
+
+## Output to the app
+
+`emit` writes options shaped like the entries of
+`../app-runara-ai/data/optimizer/m0-multivendor-catalog.json` groups[].options[]
+(model, card, engine, engine_version, arm, kernels, launch, precision,
+kv_cache_dtype, max_model_len, workload, points, notes) plus a provenance
+block naming every source run file and its sha256. Seeding the app is a
+separate, explicit step through the app's existing catalog import; this repo
+never writes to Convex.
+
+## Guardrails
+
+- Vast: label `claude-bench`, the runara-bench caps ($300 total, $200 credit
+  floor), one instance at a time unless the runner allows more. Owned hosts in
+  hosts.yaml are used only when the batch names them.
+- Secrets: hosts.yaml stores key PATHS, never keys. HF_TOKEN comes from the
+  environment on the host. Nothing secret is printed, logged or committed.
+- No pushes, no writes to the app, the buckets or other repos without an
+  explicit human step.
