@@ -1,0 +1,28 @@
+# First real batch: one dense model, used to prove the pipeline end to end.
+# Revisions pinned 2026-12-09 from the Hugging Face API.
+id: 2026-12-qwen3-32b
+models:
+  - repo: Qwen/Qwen3-32B
+    revision: 9216db5781bf21249d130ec9da846c4624c16137
+    precisions: [bf16]
+    variants:
+      fp8:
+        repo: Qwen/Qwen3-32B-FP8      # Qwen's own FP8 checkpoint, 34.3 GB
+        revision: aa55da1ecc13        # short sha; `hf resolve` pins the full one
+cards:
+  - nvidia-h100-80gb-hbm3                                # no Layer 1 lookup yet: kernels stage will request a sweep or stay on engine defaults
+  - nvidia-rtx-pro-6000-blackwell-server-edition         # Layer 1 lookup exists
+engines:
+  nvidia: [vllm, sglang, trtllm]
+workloads: [chat, rag]
+budget:
+  usd_total: 60
+  usd_per_model: 60
+  gpu_hours_per_model: 14
+hosts:
+  - rent:nvidia-h100-80gb-hbm3
+  - rent:nvidia-rtx-pro-6000-blackwell-server-edition
+notes: >
+  Dense GQA (64 q heads, 8 kv heads, 64 layers, hidden 5120), 65.5 GB bf16,
+  KV 256 KB/token bf16. balance stage is skipped (dense). AMD is not in this
+  batch: no AMD host is available on Vast; add one to hosts.yaml to include it.
