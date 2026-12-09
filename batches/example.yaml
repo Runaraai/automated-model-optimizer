@@ -1,0 +1,16 @@
+# Example batch (DESIGN.md "Batch file"). Validate with: python -m onboard batch validate batches/example.yaml
+id: example-2026-12
+models:
+  - repo: Qwen/Qwen3-30B-A3B
+    precisions: [bf16, fp8]
+  - repo: Qwen/Qwen3-8B
+    precisions: [bf16]
+  - repo: openai/gpt-oss-120b
+    precisions: [mxfp4]
+cards: [nvidia-h100-80gb-hbm3, amd-mi355x]
+engines:
+  nvidia: [vllm, sglang, trtllm]
+  amd: [vllm, sglang, atom]
+workloads: [chat, rag]
+budget: {usd_total: 150, usd_per_model: 15, gpu_hours_per_model: 4}
+hosts: ["rent:nvidia-h100-80gb-hbm3"]

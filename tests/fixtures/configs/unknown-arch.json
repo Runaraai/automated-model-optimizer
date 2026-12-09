@@ -1,0 +1,1 @@
+{"architectures": ["FancyNewForCausalLM"], "model_type": "fancy", "hidden_size": 1024, "num_hidden_layers": 4}

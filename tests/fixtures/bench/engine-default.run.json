@@ -1,0 +1,182 @@
+{
+ "engine": "sglang",
+ "model": "qwen3-30b-a3b",
+ "precision": "bf16",
+ "workload": {
+  "name": "batch",
+  "traffic": "closed",
+  "input_tokens": 1024,
+  "output_tokens": 256,
+  "length_jitter": 0.25,
+  "history_tokens": 0,
+  "turns": 1,
+  "burstiness": 1.0,
+  "seed": 0,
+  "notes": []
+ },
+ "config": {
+  "engine": "sglang",
+  "model": "Qwen/Qwen3-30B-A3B",
+  "revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "max_model_len": null,
+  "memory_fraction": null,
+  "max_num_seqs": null,
+  "prefill_token_budget": null,
+  "prefix_caching": null,
+  "cuda_graphs": true,
+  "kv_cache_dtype": null,
+  "kernels": {},
+  "quantization": null,
+  "extra_args": [],
+  "label": "default"
+ },
+ "config_notes": [],
+ "versions": {
+  "sglang": "0.5.19",
+  "torch": "2.13.0+cu130",
+  "flashinfer-python": "0.6.18",
+  "transformers": "5.12.1",
+  "git:layer1": "942fdb0",
+  "git:layer1.5": "8c344f7",
+  "git:layer2": "b902077",
+  "git:layer3": "f60f1f8",
+  "git:layer4": "5339dbd",
+  "gpu": "NVIDIA B200, 1000.00 W, 183359 MiB"
+ },
+ "started_utc": "2026-10-20T22:22:12Z",
+ "loads": [
+  {
+   "requests_ok": 200,
+   "requests_failed": 0,
+   "requests_in_window": 159,
+   "window_s": 20.275397278834134,
+   "ttft_ms": {
+    "mean": 27.228229254507607,
+    "p50": 26.926911901682615,
+    "p90": 31.710369046777483,
+    "p99": 34.13271917030215,
+    "n": 159
+   },
+   "tpot_ms": {
+    "mean": 7.170929544210883,
+    "p50": 7.175597955076093,
+    "p90": 7.305978105818034,
+    "p99": 7.3823751201659125,
+    "n": 159
+   },
+   "itl_ms": {
+    "mean": 7.169644015620174,
+    "p50": 6.409000139683485,
+    "p90": 7.963511347770692,
+    "p99": 19.639646355062723,
+    "n": 40837
+   },
+   "e2el_ms": {
+    "mean": 1868.7269998503461,
+    "p50": 1883.3039836026728,
+    "p90": 2232.149196229875,
+    "p99": 2318.3790277782828,
+    "n": 159
+   },
+   "itl_merged_chunks": 0,
+   "output_tok_per_s": 2021.957914619828,
+   "total_tok_per_s": 10072.99621266626,
+   "request_per_s": 7.842016499769554,
+   "load_kind": "conc",
+   "load": 16,
+   "requests": 200,
+   "wall_s": 23.71625985763967,
+   "requests_sha256": "9b16207dba8bcbafedf5ff6ea8c995e6fd445e886bdb65c87fde4fc703db0eb7"
+  },
+  {
+   "requests_ok": 256,
+   "requests_failed": 0,
+   "requests_in_window": 192,
+   "window_s": 10.773555055260658,
+   "ttft_ms": {
+    "mean": 36.1444759813215,
+    "p50": 35.2609483525157,
+    "p90": 44.599156361073256,
+    "p99": 53.03339113481343,
+    "n": 192
+   },
+   "tpot_ms": {
+    "mean": 11.814835627636723,
+    "p50": 12.272579300258528,
+    "p90": 12.762587703275681,
+    "p99": 13.016079547538217,
+    "n": 192
+   },
+   "itl_ms": {
+    "mean": 11.809638707973969,
+    "p50": 9.235652163624763,
+    "p90": 23.325526155531406,
+    "p99": 45.517292828299105,
+    "n": 48016
+   },
+   "e2el_ms": {
+    "mean": 2989.60572052844,
+    "p50": 2910.954903345555,
+    "p90": 3792.568528605625,
+    "p99": 4099.57564342767,
+    "n": 192
+   },
+   "itl_merged_chunks": 0,
+   "output_tok_per_s": 4474.660383942656,
+   "total_tok_per_s": 22780.317057939064,
+   "request_per_s": 17.821415402360397,
+   "load_kind": "conc",
+   "load": 64,
+   "requests": 256,
+   "wall_s": 13.061079306993634,
+   "requests_sha256": "e4623551a27c9a6101e6a6f3bbc32123690ffc1c420f903a2eb96e0ce74257d6"
+  },
+  {
+   "requests_ok": 512,
+   "requests_failed": 0,
+   "requests_in_window": 384,
+   "window_s": 14.876738644205034,
+   "ttft_ms": {
+    "mean": 42.18288592528552,
+    "p50": 40.42710782960057,
+    "p90": 54.391161911189556,
+    "p99": 69.15227008517833,
+    "n": 384
+   },
+   "tpot_ms": {
+    "mean": 15.984923608027978,
+    "p50": 16.86567963481812,
+    "p90": 17.75018113314119,
+    "p99": 18.13568612983555,
+    "n": 384
+   },
+   "itl_ms": {
+    "mean": 15.977859108138093,
+    "p50": 11.162829585373402,
+    "p90": 29.48337513953452,
+    "p99": 64.09583902917797,
+    "n": 97503
+   },
+   "e2el_ms": {
+    "mean": 4099.251675132109,
+    "p50": 4079.4294043444097,
+    "p90": 5149.563753604889,
+    "p99": 5584.842183813453,
+    "n": 384
+   },
+   "itl_merged_chunks": 0,
+   "output_tok_per_s": 6579.869576328822,
+   "total_tok_per_s": 32858.344270934205,
+   "request_per_s": 25.812109037055667,
+   "load_kind": "conc",
+   "load": 128,
+   "requests": 512,
+   "wall_s": 17.970398557838053,
+   "requests_sha256": "df69bb8c3cbea289384035cd6c7089b50186bccda277ede2754e225b3cc90527"
+  }
+ ],
+ "effective_backends": [],
+ "model_max_len": 40960,
+ "requests_trimmed_to_context": 0,
+ "_fixture": "trimmed copy of layer4-m0 nvidia-b200/m0/sglang/qwen3-30b-a3b/bf16/batch/default/run.json (effective_backends shortened); arm name assigned by the test"
+}
