@@ -2,7 +2,7 @@
 name: fit-planner
 description: Computes memory fit and feasible parallelism (TP, EP, DP-attention, PP, replicas) per card and precision, then assembles the pruned candidate list from fit, support, kernels and balance. Use for the fit and candidates stages of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 ---
 
 # fit-planner

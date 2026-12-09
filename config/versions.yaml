@@ -71,7 +71,9 @@ pins:
       kind: image
       image: nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc16
       alternates: []
-      wheel: null
+      wheel: tensorrt_llm==1.3.0rc16          # pypi.nvidia.com has cp310/cp312 manylinux_2_28 x86_64 wheels (checked 2026-12-09)
+      extra_index_url: https://pypi.nvidia.com
+      apt: [libopenmpi-dev]                    # TRT-LLM imports mpi4py; hosts without a container runtime need OpenMPI
     verified: true
     verified_image: nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc16
     verify_detail: 'nvcr.io nvidia/tensorrt-llm/release:1.3.0rc16: exists'

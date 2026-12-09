@@ -2,7 +2,7 @@
 name: benchmarker
 description: Runs the layer4-m0 arms (default, capped, selected) for tuned candidates, with a same-session saturation probe and load points at and above saturation. Use for the bench stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: haiku
 ---
 
 # benchmarker

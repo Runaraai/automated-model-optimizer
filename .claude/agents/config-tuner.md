@@ -2,7 +2,7 @@
 name: config-tuner
 description: Runs a bounded successive-halving search over the serving knobs in config/knobs.yaml for launched candidates, and stops when gains fall below the measured noise floor. Use for the tune stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 ---
 
 # config-tuner

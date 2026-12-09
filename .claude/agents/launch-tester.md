@@ -2,7 +2,7 @@
 name: launch-tester
 description: Launches each candidate server on its host, records start-up phases with the runara-bench B1 protocol, runs smoke prompts and stops the server. Use for the launch stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: haiku
 ---
 
 # launch-tester

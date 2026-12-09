@@ -2,7 +2,7 @@
 name: catalog-publisher
 description: Emits catalog options in the app's measured optimizer schema with full provenance, and prepares (never runs) the seeding command for a human. Use for the emit stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: haiku
 ---
 
 # catalog-publisher

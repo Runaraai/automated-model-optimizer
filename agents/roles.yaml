@@ -16,7 +16,7 @@ coordinator:
     list of human actions. Use for the plan, schedule and report steps of the
     onboard-batch workflow.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: sonnet
 
 intake-analyst:
   description: >-
@@ -25,7 +25,7 @@ intake-analyst:
     kind, params, layer geometry). Use for the resolve, download and intake
     stages of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash, WebFetch
-  model: inherit
+  model: haiku
 
 fit-planner:
   description: >-
@@ -34,7 +34,7 @@ fit-planner:
     from fit, support, kernels and balance. Use for the fit and candidates
     stages of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: sonnet
 
 engine-scout:
   description: >-
@@ -43,7 +43,7 @@ engine-scout:
     engine release notes when a model is newer than the pinned engine. Use for
     the support stage of automated-model_optimizer and for `versions verify`.
   tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
-  model: inherit
+  model: sonnet
 
 env-builder:
   description: >-
@@ -52,7 +52,7 @@ env-builder:
     free GPUs, disk headroom). Use before any GPU stage of automated-model_optimizer on a
     host.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: haiku
 
 kernel-selector:
   description: >-
@@ -61,7 +61,7 @@ kernel-selector:
     requests it, and translates measured winners into engine flags the app
     already maps. Use for the kernels stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: sonnet
 
 moe-balancer:
   description: >-
@@ -70,7 +70,7 @@ moe-balancer:
     with its memory cost, following Impala AI's Wide-EP method. Use for the
     balance stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash, WebFetch
-  model: inherit
+  model: sonnet
 
 launch-tester:
   description: >-
@@ -78,7 +78,7 @@ launch-tester:
     the runara-bench B1 protocol, runs smoke prompts and stops the server. Use
     for the launch stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: haiku
 
 config-tuner:
   description: >-
@@ -86,7 +86,7 @@ config-tuner:
     config/knobs.yaml for launched candidates, and stops when gains fall below
     the measured noise floor. Use for the tune stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: sonnet
 
 benchmarker:
   description: >-
@@ -94,7 +94,7 @@ benchmarker:
     with a same-session saturation probe and load points at and above
     saturation. Use for the bench stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: haiku
 
 quality-gate:
   description: >-
@@ -102,7 +102,7 @@ quality-gate:
     mxfp4, fp8 KV, kernel swaps) against the default arm and a reference, with
     stated thresholds. Use for the quality stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: sonnet
 
 catalog-publisher:
   description: >-
@@ -110,7 +110,7 @@ catalog-publisher:
     provenance, and prepares (never runs) the seeding command for a human. Use
     for the emit stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: haiku
 
 verifier:
   description: >-
@@ -119,4 +119,4 @@ verifier:
     unmapped flags and unflagged cross-host comparisons, and sends a stage
     back with a reason. Use for the review stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: inherit
+  model: opus

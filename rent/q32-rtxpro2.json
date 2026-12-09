@@ -1,0 +1,20 @@
+{
+ "name": "amo-q32-rtxpro2",
+ "gpu": {
+  "gpu_name": "RTX PRO 6000 S",
+  "num_gpus": 2,
+  "verified": true,
+  "min_gpu_ram_gb": 94,
+  "min_reliability": 0.97,
+  "min_inet_down_mbps": 2000
+ },
+ "disk_gb": 260,
+ "download_gb": 100,
+ "image": "vastai/vllm:v0.34.0-cuda-13.0",
+ "expected_run_hours": 6.0,
+ "max_hours": 6.0,
+ "run": [
+  "bash -c 'touch /root/HOLDING; while [ ! -f /root/STOP ]; do sleep 15; done; echo released'"
+ ],
+ "ssh_wait_min": 20
+}

@@ -157,3 +157,16 @@ def test_container_script(root):
     assert "docker pull lmsysorg/sglang:v0.5.23-cu130" in script and "--gpus all" in script and rec["runtime"] == "docker"
     assert envs.gpu_flags("amd")[:2] == ["--device", "/dev/kfd"]
     assert envs.parse_smoke('x\nAMO_SMOKE {"a": 1}\n') == {"a": 1}
+
+
+def test_venv_script_apt_index_and_adopt(root):
+    h = hostsfile.Host(name="v", docker=False, container_runtime="none", owner="claude-bench", ssh={"host": "x"},
+                       workdir="/root/onboard")
+    pin = {"engine": "trtllm", "vendor": "nvidia", "version": "1.3.0rc16",
+           "install": {"kind": "image", "wheel": "tensorrt_llm==1.3.0rc16", "extra_index_url": "https://pypi.nvidia.com",
+                       "apt": ["libopenmpi-dev", "bad;rm -rf /"]}}
+    script, rec = envs.create_script(pin, h)
+    assert "apt-get install -y -qq libopenmpi-dev" in script and "rm -rf" not in script       # unsafe package names dropped
+    assert "--extra-index-url https://pypi.nvidia.com" in script and rec["runtime"] == "venv"
+    s2, r2 = envs.create_script({**pin, "engine": "vllm", "version": "0.34.0", "_adopt": "/venv/main/"}, h)
+    assert r2["adopted"] and r2["python"] == "/venv/main/bin/python" and "uv pip install" not in s2

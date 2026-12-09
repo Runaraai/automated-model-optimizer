@@ -2,7 +2,7 @@
 name: moe-balancer
 description: For MoE models, measures expert-load imbalance (gamma = busiest rank / mean) and decides EPLB and the redundant-expert count only on evidence, with its memory cost, following Impala AI's Wide-EP method. Use for the balance stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: sonnet
 ---
 
 # moe-balancer

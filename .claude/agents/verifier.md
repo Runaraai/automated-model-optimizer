@@ -2,7 +2,7 @@
 name: verifier
 description: 'Adversarial reviewer for a automated-model_optimizer model: traces every number to a run file, checks every refusal carries the engine''s text, finds forced or unmapped flags and unflagged cross-host comparisons, and sends a stage back with a reason. Use for the review stage of automated-model_optimizer.'
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: opus
 ---
 
 # verifier

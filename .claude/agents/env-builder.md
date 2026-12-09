@@ -2,7 +2,7 @@
 name: env-builder
 description: Checks hosts (ssh, GPU probe, memory per GPU, disk, docker) and creates the pinned engine environments on them; owns host hygiene (no stray servers, free GPUs, disk headroom). Use before any GPU stage of automated-model_optimizer on a host.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: haiku
 ---
 
 # env-builder

@@ -80,21 +80,34 @@ def create_script(pin: dict[str, Any], host: Host) -> tuple[str, dict[str, Any]]
             "echo RUNARA_STATE=done",
         ])
         return script, {"runtime": runtime, "image": image, "python": None}
+    adopt = (pin.get("_adopt") or "").rstrip("/")
+    if adopt:
+        # An env that already exists on the host (e.g. the rented image's own /venv/main with vLLM): only smoke it;
+        # the caller compares the reported engine version with the pin and refuses a mismatch.
+        py = f"{adopt}/bin/python"
+        script = "\n".join(["set -euo pipefail", f"test -x {shlex.quote(py)}", f"{shlex.quote(py)} -c {shlex.quote(smoke)}",
+                              "echo RUNARA_STATE=done"])
+        return script, {"runtime": "venv", "image": None, "python": py, "venv": adopt, "adopted": True}
     wheel = inst.get("wheel")
     if not wheel:
         raise ValueError(f"{host.name} has no container runtime and {engine}/{vendor} {version} has no wheel to install "
                          f"into a venv; give the host a container runtime or add install.wheel to the pin")
     venv = f"{host.workdir.rstrip('/')}/envs/{engine}-{version}"
     py = f"{venv}/bin/python"
+    apt = [a for a in (inst.get("apt") or []) if isinstance(a, str) and a.replace("-", "").replace(".", "").isalnum()]
+    index = inst.get("extra_index_url")
+    pip_extra = f" --extra-index-url {shlex.quote(index)} --index-strategy unsafe-best-match" if index else ""
     script = "\n".join([
         "set -euo pipefail",
+        *([f"command -v apt-get >/dev/null && (dpkg -s {' '.join(apt)} >/dev/null 2>&1 || "
+           f"(apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq {' '.join(apt)}))"] if apt else []),
         "command -v uv >/dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh; export PATH=$HOME/.local/bin:$PATH; }",
         f"[ -x {shlex.quote(py)} ] || uv venv -q --python 3.12 {shlex.quote(venv)}",
-        f"uv pip install -q --python {shlex.quote(py)} {shlex.quote(wheel)}",
+        f"uv pip install -q --python {shlex.quote(py)} {shlex.quote(wheel)}{pip_extra}",
         f"{shlex.quote(py)} -c {shlex.quote(smoke)}",
         "echo RUNARA_STATE=done",
     ])
-    return script, {"runtime": "venv", "image": None, "python": py, "venv": venv, "wheel": wheel}
+    return script, {"runtime": "venv", "image": None, "python": py, "venv": venv, "wheel": wheel, "extra_index_url": index, "apt": apt}
 
 
 def parse_smoke(stdout: str) -> dict[str, Any] | None:

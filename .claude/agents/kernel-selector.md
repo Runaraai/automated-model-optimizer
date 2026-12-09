@@ -2,7 +2,7 @@
 name: kernel-selector
 description: Maps a model's operators to Layer 1 units and geometries, checks Layer 1 lookup coverage, decides whether missing cells are worth a sweep and requests it, and translates measured winners into engine flags the app already maps. Use for the kernels stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 ---
 
 # kernel-selector

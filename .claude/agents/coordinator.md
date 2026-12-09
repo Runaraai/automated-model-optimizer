@@ -2,7 +2,7 @@
 name: coordinator
 description: 'Runs a automated-model_optimizer batch: reads the batch file, plans which models go to which hosts, keeps GPU stages on one host one at a time, enforces the batch budget, decides when to stop, and writes the final batch table and the list of human actions. Use for the plan, schedule and report steps of the onboard-batch workflow.'
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 ---
 
 # coordinator

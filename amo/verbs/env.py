@@ -17,6 +17,8 @@ def register(sub):
     c.add_argument("--version", help="default: the pin marked default for engine+vendor")
     c.add_argument("--allow-users-box", action="store_true", help="permit a host marked owner: user")
     c.add_argument("--timeout", type=float, default=3600)
+    c.add_argument("--adopt", metavar="VENV", help="use an env that already exists on the host (e.g. the rented image's "
+                   "/venv/main); it must report the pinned engine version")
     c.set_defaults(fn=cmd_create)
 
 
@@ -26,6 +28,8 @@ def cmd_create(args) -> int:
         return fail(args, f"{host.name} is a {host.vendor} host, not {args.vendor}")
     try:
         pin = config.choose_pin(args.engine, args.vendor, args.version)   # refuses unverified pins
+        if getattr(args, "adopt", None):
+            pin = {**pin, "_adopt": args.adopt}
         script, rec = envs.create_script(pin, host)
     except (config.PinError, ValueError) as e:
         return fail(args, f"refused: {e}", rc=2)
@@ -44,6 +48,8 @@ def cmd_create(args) -> int:
     if mismatch:
         record["warning"] = f"installed {smoke['engine_version']} != pinned {pin['version']}"
     ok = res.state == "done" and res.rc == 0 and smoke is not None and "engine_error" not in smoke
+    if rec.get("adopted") and mismatch:
+        ok = False                       # an adopted env must BE the pinned version, not merely import
     record["ok"] = bool(ok)
     paths.write_json(paths.envs_dir(host.name) / f"{args.engine}.json", record)
     line = (f"env {args.engine} {pin['version']} on {host.name}: " +

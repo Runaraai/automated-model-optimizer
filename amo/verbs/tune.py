@@ -55,31 +55,59 @@ def register(sub):
 
 
 def search_space(engine: str, knobs_path: Path | None = None) -> tuple[dict[str, list], str]:
+    """Tunable knobs for an engine: config/knobs.yaml entries with explicit values, MINUS anything that changes
+    numerics (`requires_quality_gate`: kv dtype, quantization; those are candidate-level choices behind the
+    quality gate) and anything without a verified flag in amo/engines.py (never silently dropped later)."""
     knobs_path = knobs_path or paths.config_dir() / "knobs.yaml"
+    table = engines.TABLES.get(engine, {})
     if knobs_path.exists():
         data = yaml.safe_load(knobs_path.read_text()) or {}
         sect = (data.get("engines") or data).get(engine)
         if sect:
-            space = {}
+            space, skipped = {}, []
             for k, v in sect.items():
-                vals = v.get("values") if isinstance(v, dict) else v
-                if isinstance(vals, list) and vals:
-                    space[k] = vals
+                meta = v if isinstance(v, dict) else {}
+                vals = meta.get("values") if meta else v
+                if not (isinstance(vals, list) and vals):
+                    continue
+                if meta.get("requires_quality_gate"):
+                    skipped.append(f"{k} (changes numerics)")
+                    continue
+                if k not in table:
+                    skipped.append(f"{k} (no verified flag)")
+                    continue
+                space[k] = [x for x in vals if x is not None]
             if space:
-                return space, str(knobs_path)
+                return space, f"{knobs_path}" + (f"; skipped: {', '.join(skipped)}" if skipped else "")
     return BUILTIN[engine], "built-in default (config/knobs.yaml absent or has no entry for this engine)"
 
 
 def variants(base: dict, space: dict[str, list], max_configs: int) -> list[dict]:
-    keys = sorted(space)
-    combos = list(itertools.product(*(space[k] for k in keys)))[:max_configs]
-    out_ = []
-    for i, combo in enumerate(combos):
+    """One knob at a time around the candidate (knobs in config order), after two copies of the candidate itself:
+    `-t0` and `-t0rep` measure the noise floor. Capped at max_configs, the cap stated by the caller."""
+    def mk(kw, vid):
         v = copy.deepcopy(base)
-        v["engine_kwargs"] = {**base["engine_kwargs"], **dict(zip(keys, combo))}
-        v["id"] = f"{base['id']}-t{i}"
+        v["engine_kwargs"] = kw
+        v["id"] = vid
         engines.kwarg_args(v["engine"], v["engine_kwargs"])   # fail now on an unknown knob, not mid-run
-        out_.append(v)
+        return v
+    out_ = [mk(dict(base["engine_kwargs"]), f"{base['id']}-t0"), mk(dict(base["engine_kwargs"]), f"{base['id']}-t0rep")]
+    moe = bool((base.get("parallelism") or {}).get("ep"))
+    # round-robin over knobs (first value of every knob, then the second, ...) so a small cap still touches
+    # every knob instead of exhausting the first one; values the flag table rejects are skipped
+    todo = {k: [x for x in vals if base["engine_kwargs"].get(k) != x] for k, vals in space.items()
+            if moe or k not in ("enable_eplb", "eplb_config", "ep_num_redundant_experts")}
+    i, depth = 1, max((len(v) for v in todo.values()), default=0)
+    for d in range(depth):
+        for k, vals in todo.items():
+            if d >= len(vals) or len(out_) >= max_configs:
+                continue
+            try:
+                out_.append(mk({**base["engine_kwargs"], k: vals[d]}, f"{base['id']}-t{i}"))
+                i += 1
+            except engines.CandidateError:
+                if k not in engines.TABLES.get(base["engine"], {}):
+                    raise                     # an unknown knob is a configuration error, not a value to skip
     return out_
 
 
@@ -152,16 +180,33 @@ def cmd_tune(args) -> int:
         ranked = [v for s, v in sorted(((s, v) for s, v in scored if s is not None), key=lambda t: -t[0])]
         if not ranked:
             break
+        if r == 0:
+            # the candidate's own copy only serves the noise floor; it never competes past round 0
+            ranked = [v for v in ranked if not v["id"].endswith("-t0rep")]
         alive = ranked[: max(1, len(ranked) // 2)] if r + 1 < len(rounds) else ranked[:1]
         if len(alive) == 1 and r + 1 >= len(rounds):
             break
     winner = alive[0] if evals and any(e["score"] is not None for e in evals) else None
+    r0 = {e["variant"]: e["score"] for e in evals if e["round"] == 0}
+    a, b = r0.get(f"{cand['id']}-t0"), r0.get(f"{cand['id']}-t0rep")
+    noise = abs(a - b) / ((a + b) / 2) if a and b else None
+    base_score = max((e["score"] for e in evals if e["variant"] == f"{cand['id']}-t0" and e["score"]), default=None)
+    win_score = max((e["score"] for e in evals if winner and e["variant"] == winner["id"] and e["score"]), default=None)
+    gain = (win_score / base_score - 1) if (win_score and base_score) else None
+    if winner and winner["id"] != f"{cand['id']}-t0" and (gain is None or noise is None or gain <= noise):
+        decision = (f"kept the candidate's own settings: best variant {winner['id']} gained "
+                    f"{'unknown' if gain is None else f'{gain:.1%}'}, not above the noise floor "
+                    f"{'unknown' if noise is None else f'{noise:.1%}'}")
+        winner = next(v for v in vs if v["id"] == f"{cand['id']}-t0")
+    else:
+        decision = "winner beats the candidate by more than the noise floor" if winner and winner["id"] != f"{cand['id']}-t0" else "the candidate's own settings won"
     rec = {"candidate_id": cand["id"], "host": host.name, "at": dt.datetime.now(dt.timezone.utc).isoformat(), **plan,
            "objective": "output tokens/s at fixed concurrency, zero failures" + (f", TTFT p99 <= {args.ttft_p99_ms} ms" if args.ttft_p99_ms else ""),
            "probe": {"concurrency": args.concurrency, "base_duration_s": args.base_duration,
                      "input_tokens": args.input_tokens, "output_tokens": args.output_tokens,
                      "note": "prompts are random words; input_tokens counts words, not tokenizer tokens"},
-           "evaluations": evals, "winner": ({"id": winner["id"], "engine_kwargs": winner["engine_kwargs"]} if winner else None)}
+           "evaluations": evals, "noise_floor": noise, "gain_over_candidate": gain, "decision": decision if evals else None,
+           "winner": ({"id": winner["id"], "engine_kwargs": winner["engine_kwargs"]} if winner else None)}
     paths.write_json(paths.model_dir(args.batch, slug) / "tune" / f"{cand['id']}.json", rec)
     line = (f"tune {slug}/{cand['id']}: {len(evals)} evaluations, winner " +
             (f"{winner['id']} {winner['engine_kwargs']}" if winner else "NONE (every variant failed or missed the limit)"))

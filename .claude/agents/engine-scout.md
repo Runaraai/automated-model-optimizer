@@ -2,7 +2,7 @@
 name: engine-scout
 description: Builds the engine x version x card support matrix from each engine's own model registry, verifies pinned image tags and wheels exist, and reads engine release notes when a model is newer than the pinned engine. Use for the support stage of automated-model_optimizer and for `versions verify`.
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
-model: inherit
+model: sonnet
 ---
 
 # engine-scout

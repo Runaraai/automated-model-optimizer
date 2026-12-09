@@ -2,7 +2,7 @@
 name: intake-analyst
 description: Resolves a Hugging Face repo to a pinned revision, downloads weights on the GPU host, and builds the model profile (family, dense or MoE, attention kind, params, layer geometry). Use for the resolve, download and intake stages of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: haiku
 ---
 
 # intake-analyst

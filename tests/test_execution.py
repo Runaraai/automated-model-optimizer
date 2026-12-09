@@ -152,7 +152,9 @@ def test_tune_successive_halving(root, fake, capsys):
     assert cli.main(["--batch", "b1", "tune", "qwen3-30b-a3b", "--candidate", "c0", "--host", host, "--execute"]) == 0
     rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "tune" / "c0.json")
     assert rec["winner"]["engine_kwargs"]["max_num_seqs"] == 128          # 256 had failures
-    assert [e["round"] for e in rec["evaluations"]].count(0) == 4
+    # round 0: the candidate twice (noise floor) + 64, 128, 256
+    assert [e["round"] for e in rec["evaluations"]].count(0) == 5
+    assert rec["noise_floor"] == 0 and "beats the candidate" in rec["decision"]
 
 
 def test_tune_builtin_when_no_knobs(root):

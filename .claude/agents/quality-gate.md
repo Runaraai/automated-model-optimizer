@@ -2,7 +2,7 @@
 name: quality-gate
 description: Checks output quality for any choice that changes numerics (fp8, nvfp4, mxfp4, fp8 KV, kernel swaps) against the default arm and a reference, with stated thresholds. Use for the quality stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 ---
 
 # quality-gate
