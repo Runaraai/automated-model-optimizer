@@ -37,7 +37,7 @@ instructions and the workflow all follow it. Change it first, then the code.
 automated-model_optimizer/
   DESIGN.md                 this contract
   README.md                 quickstart
-  onboard/                  Python package, CLI: python -m amo <verb>
+  amo/                      Python package, CLI: python -m amo <verb>
   config/
     versions.yaml           engine x vendor pins (image or wheel, verified flag, evidence)
     cards.yaml              card facts: vendor, memory GB, interconnect, arch
