@@ -8,7 +8,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from onboard.verbs import analysis, batch, state
+from onboard.verbs import analysis, batch, report, state
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONFIGS = FIXTURES / "configs"
@@ -21,7 +21,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--execute", action="store_true")
     p.add_argument("--json", action="store_true")
     sub = p.add_subparsers(dest="verb", required=True)
-    for mod in (state, batch, analysis):
+    for mod in (state, batch, analysis, report):
         mod.register(sub)
     return p
 

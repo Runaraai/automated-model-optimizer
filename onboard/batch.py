@@ -93,6 +93,18 @@ def validate(b: dict) -> dict:
                 errs.append(f"hosts: {h} rents an unknown card")
             elif c not in cards:
                 errs.append(f"hosts: {h} rents a card the batch does not target")
+    slo = b.get("slo")
+    if slo is not None:
+        if not isinstance(slo, dict):
+            errs.append("slo: mapping workload -> {ttft_p99_ms, tpot_p90_ms}")
+        else:
+            for w, lim in slo.items():
+                if not isinstance(lim, dict) or set(lim) - {"ttft_p99_ms", "tpot_p90_ms"}:
+                    errs.append(f"slo.{w}: only ttft_p99_ms and tpot_p90_ms are allowed")
+                    continue
+                for k, v in lim.items():
+                    if v is not None and (not isinstance(v, (int, float)) or v <= 0):
+                        errs.append(f"slo.{w}.{k}: a positive number or null")
     if errs:
         raise BatchError("; ".join(errs))
     return b
