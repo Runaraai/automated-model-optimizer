@@ -41,7 +41,21 @@ def validate(b: dict) -> dict:
             errs.append(f"models[{i}]: {m['repo']} has the same slug '{slug}' as {seen[slug]}")
         seen[slug] = m["repo"]
         m["slug"] = slug
-        precs = m.get("precisions") or ["bf16"]
+        precs = list(m.get("precisions") or ["bf16"])
+        ck = m.get("checkpoints") or {}
+        if not isinstance(ck, dict):
+            errs.append(f"models[{i}].checkpoints: mapping precision -> {{repo, revision}}")
+            ck = {}
+        for prec, rec in ck.items():
+            if prec not in PRECISIONS:
+                errs.append(f"models[{i}].checkpoints.{prec}: unknown precision; known {list(PRECISIONS)}")
+            elif not isinstance(rec, dict) or not re.fullmatch(r"[\w.-]+/[\w.-]+", str(rec.get("repo", ""))):
+                errs.append(f"models[{i}].checkpoints.{prec}.repo: expected 'org/name'")
+            elif rec.get("revision") is not None and not re.fullmatch(r"[0-9a-f]{7,64}", str(rec["revision"])):
+                errs.append(f"models[{i}].checkpoints.{prec}.revision: a commit sha (short or full)")
+            elif prec not in precs:
+                precs.append(prec)       # naming a checkpoint for a precision asks for that precision
+        m["checkpoints"] = ck
         bad = [p for p in precs if p not in PRECISIONS]
         if bad:
             errs.append(f"models[{i}].precisions: unknown {bad}; known {list(PRECISIONS)}")
@@ -137,6 +151,31 @@ def batch_record(batch: str) -> dict:
     if b is None:
         raise BatchError(f"no runs/{batch}/batch.json: run `batch init` first")
     return b
+
+
+def checkpoint_for(model: dict, precision: str) -> dict:
+    """{repo, revision|None, separate: bool} of the checkpoint that serves `precision` for this model.
+    A precision with no `checkpoints` entry is served from the model's main repo."""
+    rec = (model.get("checkpoints") or {}).get(precision)
+    if rec:
+        return {"repo": rec["repo"], "revision": rec.get("revision"), "separate": True}
+    return {"repo": model["repo"], "revision": model.get("revision"), "separate": False}
+
+
+def owner_of_repo(batch: str, repo: str) -> tuple[str, str | None] | None:
+    """(model slug, precision) for a repo named in the batch: (slug, None) for a model's main repo,
+    (slug, precision) for a per-precision checkpoint; None if the batch does not name it."""
+    try:
+        models = batch_record(batch)["models"]
+    except (BatchError, TypeError):
+        return None
+    for m in models:
+        if m["repo"].lower() == repo.lower():
+            return m["slug"], None
+        for prec, rec in (m.get("checkpoints") or {}).items():
+            if rec["repo"].lower() == repo.lower():
+                return m["slug"], prec
+    return None
 
 
 def model_entry(batch: str, slug: str) -> dict:

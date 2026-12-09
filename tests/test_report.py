@@ -158,6 +158,22 @@ class ReportTests(unittest.TestCase):
         fp8 = next(c for c in cmps if c["optimised"]["precision"] == "fp8")
         self.assertIn("precision differs: optimised fp8 vs baseline bf16; quality gate NOT passed", fp8["notes"])
 
+    def test_per_gpu_throughput_and_ladder_refusals(self):
+        b, o = fixture("baseline"), fixture("optimised")
+        o["gpus"] = 2
+        o["ladder"] = [{"concurrency": 256, "status": "unsupported", "reason": "KV capacity 40000 tokens < 256 x ~2816 tokens per request"}]
+        place(self.runs, "baseline", "vllm", doc=b)
+        place(self.runs, "optimised", "sglang", doc=o)
+        g = self.build()["groups"][0]
+        opt = next(a for a in g["arms"] if a["arm"] == "optimised")
+        self.assertEqual(opt["gpus"], 2)
+        lv = opt["levels"]["16"]
+        self.assertAlmostEqual(lv["output_tok_per_s_per_gpu"], lv["output_tok_per_s"] / 2)
+        self.assertEqual(opt["levels"]["256"]["status"], "unsupported")
+        self.assertIn("KV capacity", opt["levels"]["256"]["reason"])
+        base = next(a for a in g["arms"] if a["arm"] == "baseline")
+        self.assertNotIn("output_tok_per_s_per_gpu", base["levels"]["16"])     # GPU count not recorded: no per-GPU number
+
     def test_no_baseline_note_and_cli(self):
         place(self.runs, "optimised", "sglang")
         B.init(EXAMPLE)

@@ -4,11 +4,11 @@ id: 2026-12-qwen3-32b
 models:
   - repo: Qwen/Qwen3-32B
     revision: 9216db5781bf21249d130ec9da846c4624c16137
-    precisions: [bf16]
-    variants:
+    precisions: [bf16, fp8]
+    checkpoints:
       fp8:
-        repo: Qwen/Qwen3-32B-FP8      # Qwen's own FP8 checkpoint, 34.3 GB
-        revision: aa55da1ecc13        # short sha; `hf resolve` pins the full one
+        repo: Qwen/Qwen3-32B-FP8      # Qwen's own FP8 checkpoint (block fp8), 34.3 GB
+        revision: aa55da1ecc13        # short sha seen 2026-12-09; `hf resolve` pins the full one
 cards:
   - nvidia-h100-80gb-hbm3                                # no Layer 1 lookup yet: kernels stage will request a sweep or stay on engine defaults
   - nvidia-rtx-pro-6000-blackwell-server-edition         # Layer 1 lookup exists

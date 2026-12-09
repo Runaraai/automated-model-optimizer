@@ -123,6 +123,7 @@ def cmd_quality(args) -> int:
     slug = paths.slug(args.slug)
     cand = execution.load_candidate(args.batch, slug, args.candidate)
     host = execution.resolve_host(args.host)
+    cand = execution.with_model_path(cand, args.batch, slug, host)
     base = default_arm(cand)
     greedy = {"prompts": PROMPTS, "max_tokens": args.max_tokens, "repeats": 2}
     port = execution.DEFAULT_PORT

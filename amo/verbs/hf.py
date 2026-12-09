@@ -62,11 +62,22 @@ def cmd_resolve(args) -> int:
     return out(args, line, rec)
 
 
+def target(batch: str, repo: str, kind: str) -> "paths.Path":
+    """runs/<batch>/<model>/<kind>.json for a model's main repo, or <kind>-<precision>.json for a per-precision
+    checkpoint the batch names under models[].checkpoints (written into the OWNING model's folder)."""
+    from ..batch import owner_of_repo
+    own = owner_of_repo(batch, repo)
+    if own is None:
+        return paths.model_dir(batch, repo) / f"{kind}.json"
+    slug, prec = own
+    return paths.model_dir(batch, slug) / (f"{kind}-{prec}.json" if prec else f"{kind}.json")
+
+
 def _write_resolve(args, rec):
     if args.out:
         return paths.write_json(args.out, rec)
     if getattr(args, "batch", None):
-        return paths.write_json(paths.model_dir(args.batch, args.repo) / "hf.json", rec)
+        return paths.write_json(target(args.batch, args.repo, "hf"), rec)
     return None
 
 
@@ -138,7 +149,7 @@ def cmd_download(args) -> int:
     host = hostsfile.get(args.host)
     if host.is_users_box and not args.allow_users_box:
         return fail(args, f"refused: {host.name} is owner: user; pass --allow-users-box only with the owner's permission", rc=2)
-    hf_path = paths.model_dir(args.batch, args.repo) / "hf.json" if getattr(args, "batch", None) else None
+    hf_path = target(args.batch, args.repo, "hf") if getattr(args, "batch", None) else None
     rec = paths.read_json(hf_path) if hf_path and hf_path.exists() else None
     if rec is None or rec.get("status") != "ok" or (args.revision and rec.get("revision") != args.revision):
         try:
@@ -169,7 +180,7 @@ def cmd_download(args) -> int:
                "duration_s": round(res.duration_s, 2), **parsed,
                "stdout_tail": stdout[-1500:], "stderr_tail": stderr[-1500:]}
     if getattr(args, "batch", None):
-        paths.write_json(paths.model_dir(args.batch, args.repo) / "download.json", rec_out)
+        paths.write_json(target(args.batch, args.repo, "download"), rec_out)
     ok = res.state == "done" and res.rc == 0
     line = (f"{rec['repo']} on {host.name}: " + (f"{parsed.get('bytes', 0) / 1e9:.1f} GB in {parsed.get('seconds')} s "
             f"({parsed.get('gb_per_s')} GB/s), {len(parsed['sha256'])} shards hashed" if ok else f"FAILED ({res.state or 'rc ' + str(res.rc)})"))

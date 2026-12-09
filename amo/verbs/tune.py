@@ -108,6 +108,7 @@ def cmd_tune(args) -> int:
     slug = paths.slug(args.slug)
     cand = execution.load_candidate(args.batch, slug, args.candidate)
     host = execution.resolve_host(args.host)
+    cand = execution.with_model_path(cand, args.batch, slug, host)
     space, source = search_space(cand["engine"])
     try:
         vs = variants(cand, space, args.max_configs)

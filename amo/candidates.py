@@ -9,10 +9,26 @@ Ranking key, in order:
   1. GPUs per replica (fewer first)            4. KV cache dtype (bf16 before fp8)
   2. support known True before unknown         5. layout (single, tp, tp+ep, dp_attention+ep, pp)
   3. checkpoint-native precision first         6. engine order as listed in the batch
-Per (engine, precision, kv dtype) only the smallest GPU count that fits and twice that count
-are kept; larger layouts are rejected with that reason. Then a per-card cap applies, after
-each requested precision has kept its best candidate on each card (so the cap can be exceeded
-by at most one candidate per extra precision; the output says so).
+Minimal-GPU candidates: per (engine, precision, kv dtype) the smallest GPU count that fits.
+A per-(card, precision) cap (default 6) keeps the best-ranked of them, so every requested
+precision gets its own slots (bf16 never crowds out the fp8 checkpoint, or the reverse).
+
+Wider layouts, for the parallelism comparison at equal GPU count (DESIGN "Before and after"):
+on each card, for the checkpoint-native precision with bf16 KV (the simplest config, so the
+parallelism effect is isolated), each engine that supports them gets
+  - TP at twice the minimal GPU count (one replica, more KV per sequence), and
+  - DP x2 of the minimal layout (two replicas behind the engine's own data-parallel balancer:
+    vLLM --data-parallel-size, SGLang --dp-size; TRT-LLM/ATOM have no mapped DP for this yet),
+when twice the minimal count fits on one node. They are not subject to the cap; at most 2 per
+engine per card. Larger layouts are rejected with that reason.
+
+A precision with a dedicated checkpoint in the batch (models[].checkpoints) is served from that
+repo (no load-time quantization flag); otherwise only engines that quantize at load time
+(ONLINE_QUANT) can produce it from the main checkpoint.
+
+Each candidate carries both the analysis fields (parallel, engine_version) and the execution
+fields amo/engines.py reads: version, vendor, model {repo, revision}, parallelism {tp, pp, dp,
+ep, dp_attention, eplb}, engine_kwargs (flags only; parallelism is never inside engine_kwargs).
 """
 from __future__ import annotations
 
@@ -20,7 +36,7 @@ from ._compat import load_yaml, repo_root
 from .cards import vendor_of
 
 DEFAULT_CAP = 6
-LAYOUT_ORDER = ["single", "tp", "tp+ep", "dp_attention+ep", "pp"]
+LAYOUT_ORDER = ["single", "tp", "dp", "tp+ep", "dp_attention+ep", "pp"]
 ENGINE_LAYOUTS = {
     "vllm": {"single", "tp", "tp+ep", "dp_attention+ep", "pp"},
     "sglang": {"single", "tp", "tp+ep", "dp_attention+ep", "pp"},
@@ -131,9 +147,14 @@ def _kernel_choice(kernels: dict, card: str, engine: str, precision: str, kv: st
     return {"flags": {}, "alternatives": {}, "stack": None, "note": "kernels not analysed for this tp/ep"}
 
 
+DP_ENGINES = {"vllm", "sglang"}
+
+
 def build(*, profile: dict, batch: dict, model: dict, fit: dict, support: dict, kernels: dict | None,
           balance: dict | None, versions: dict | None = None, cap: int = DEFAULT_CAP) -> dict:
+    from .cards import load_cards
     versions = versions if versions is not None else load_versions()
+    gpn = {cid: (rec.get("gpus_per_node") or 8) for cid, rec in load_cards().items()}
     native = checkpoint_precision(profile)
     engines_order = [e for v in batch["engines"].values() for e in v]
     kept, rejected = [], []
@@ -157,7 +178,15 @@ def build(*, profile: dict, batch: dict, model: dict, fit: dict, support: dict, 
             else:
                 version, image, vnote = vrec.get("version"), vrec.get("image") or vrec.get("wheel"), ""
             for precision in model["precisions"]:
-                if precision != native and precision not in ONLINE_QUANT.get(engine, set()):
+                ck = (model.get("checkpoints") or {}).get(precision)
+                pck = (profile.get("checkpoints") or {}).get(precision) or {}
+                if ck:
+                    ck_repo, ck_rev = ck["repo"], pck.get("revision") or ck.get("revision")
+                else:
+                    ck_repo = model["repo"]
+                    ck_rev = ((profile.get("checkpoints") or {}).get(native) or {}).get("revision") or model.get("revision")
+                dedicated = bool(ck) or precision == native
+                if not dedicated and precision not in ONLINE_QUANT.get(engine, set()):
                     rejected.append({"card": card, "engine": engine, "precision": precision,
                                      "reason": f"checkpoint is {native}; {engine} cannot make {precision} at load time: needs a pre-quantized checkpoint repo"})
                     continue
@@ -173,17 +202,26 @@ def build(*, profile: dict, batch: dict, model: dict, fit: dict, support: dict, 
                                          "reason": f"{engine} supports none of the layouts that fit"})
                         continue
                     gmin = min(c["gpus"] for c in allowed)
-                    for c in allowed:
+                    wide_ok = dedicated and precision == native and kv == "bf16"
+                    expanded = list(allowed)
+                    if wide_ok and engine in DP_ENGINES and 2 * gmin <= gpn.get(card, 8):
+                        for c in allowed:
+                            if c["gpus"] == gmin and c["layout"] in ("single", "tp"):
+                                expanded.append({**c, "layout": "dp", "gpus": 2 * gmin, "dp": 2,
+                                                 "kv_tokens_total": (c.get("kv_tokens_total") or 0) * 2 or None})
+                    for c in expanded:
                         base = {"card": card, "engine": engine, "precision": precision, "kv_cache_dtype": kv,
                                 "gpus": c["gpus"], "layout": c["layout"]}
-                        if c["gpus"] not in (gmin, 2 * gmin):
-                            rejected.append({**base, "reason": f"larger than needed (kept {gmin} and {2 * gmin} GPUs)"})
+                        wider = c["gpus"] == 2 * gmin and c["layout"] in ("tp", "dp")
+                        if c["gpus"] != gmin and not (wider and wide_ok):
+                            rejected.append({**base, "reason": f"larger than needed (kept {gmin} GPUs; wider TP/DP layouts are kept "
+                                                               f"only for the native precision with bf16 KV)"})
                             continue
                         kc = _kernel_choice(kernels, card, engine, precision, kv, c["tp"], c["ep"], version)
-                        kw = {**parallel_kwargs(engine, c), **kc["flags"]}
+                        kw = dict(kc["flags"])
                         if kv == "fp8":
                             kw["kv_cache_dtype"] = "fp8" if engine != "sglang" else "fp8_e4m3"
-                        if precision != native:
+                        if not dedicated:
                             kw["quantization"] = precision
                         if profile.get("trust_remote_code"):
                             kw["trust_remote_code"] = True
@@ -198,35 +236,39 @@ def build(*, profile: dict, batch: dict, model: dict, fit: dict, support: dict, 
                         if not confirmed:
                             why.append("support not yet confirmed by a probe in the engine env"
                                        + (" (seen in a source checkout)" if sup_state else ""))
-                        kept.append({**base, "engine_version": version, "image": image, "version_note": vnote,
-                                     "parallel": {k: c[k] for k in ("tp", "ep", "pp", "dp_attention")},
+                        par = {"tp": c["tp"], "pp": c["pp"], "dp": c.get("dp", 1),
+                               "ep": c["ep"] if c["ep"] > 1 else False, "dp_attention": c["dp_attention"],
+                               "eplb": {"enabled": bool((eplb or {}).get("enabled"))} if eplb else {"enabled": False}}
+                        kept.append({**base, "engine_version": version, "version": version, "vendor": vendor,
+                                     "image": image, "version_note": vnote,
+                                     "model": {"repo": ck_repo, "revision": ck_rev},
+                                     "checkpoint": "dedicated" if ck else ("main" if dedicated else f"main, quantized to {precision} at load"),
+                                     "parallelism": par, "engine_parallel_kwargs": parallel_kwargs(engine, {**c, "dp_attention": c["dp_attention"]}),
+                                     "wider": wider,
+                                     "parallel": {k: c[k] for k in ("tp", "ep", "pp", "dp_attention")} | {"dp": c.get("dp", 1)},
                                      "max_context": c["max_context"], "kv_tokens_total": c.get("kv_tokens_total"),
                                      "engine_kwargs": kw, "kernel_source": {k: kc[k] for k in kc if k != "flags"},
                                      "eplb": eplb, "requires_quality_gate": kv == "fp8" or precision != native,
                                      "support": sup_state, "support_confirmed": confirmed, "why_kept": why,
-                                     "_rank": (c["gpus"], 0 if confirmed else 1, 0 if precision == native else 1,
+                                     "_rank": (c["gpus"], 0 if confirmed else 1, 0 if dedicated else 1,
                                                0 if kv == "bf16" else 1, LAYOUT_ORDER.index(c["layout"]),
                                                engines_order.index(engine) if engine in engines_order else 99)})
     kept.sort(key=lambda x: (x["card"], x["_rank"]))
-    # Every requested precision keeps its best candidate per card before the cap fills by rank,
-    # so a batch that asks for fp8 never loses it to bf16 variants.
     chosen: list[dict] = []
-    seen_prec = set()
     for k in kept:
-        if (k["card"], k["precision"]) not in seen_prec:
-            seen_prec.add((k["card"], k["precision"]))
-            chosen.append(k)
-    for k in kept:
-        if k not in chosen and sum(1 for c in chosen if c["card"] == k["card"]) < cap:
+        if k["wider"]:
+            chosen.append(k)                      # the parallelism comparison is not capped (<= 2 per engine per card)
+        elif sum(1 for c in chosen if (c["card"], c["precision"]) == (k["card"], k["precision"]) and not c["wider"]) < cap:
             chosen.append(k)
     final = sorted(chosen, key=lambda x: (x["card"], x["_rank"]))
     for k in kept:
         if k not in chosen:
             rejected.append({kk: k[kk] for kk in ("card", "engine", "precision", "kv_cache_dtype", "gpus", "layout")} |
-                            {"reason": f"over the per-card cap of {cap}"})
+                            {"reason": f"over the per-(card, precision) cap of {cap}"})
     for i, k in enumerate(final):
         k["id"] = i
         k.pop("_rank")
-    return {"candidates": final, "rejected": rejected, "cap_per_card": cap,
+    return {"candidates": final, "rejected": rejected, "cap_per_card": cap, "cap_rule": "per (card, precision) for minimal-GPU "
+            "candidates; wider TP/DP layouts (native precision, bf16 KV) are kept uncapped, at most 2 per engine per card",
             "ranking_rule": "GPUs, known support, checkpoint-native precision, bf16 KV, layout simplicity, batch engine order; "
                             "an order to try, not a performance claim"}

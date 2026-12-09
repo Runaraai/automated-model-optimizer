@@ -101,10 +101,22 @@ class CandidateTests(unittest.TestCase):
     def test_ranking_and_cap(self):
         doc = self.build(cap=3)
         h100 = [c for c in doc["candidates"] if c["card"] == "nvidia-h100-80gb-hbm3"]
-        self.assertEqual(len(h100), 3)
+        for prec in {c["precision"] for c in h100}:
+            self.assertLessEqual(len([c for c in h100 if c["precision"] == prec and not c["wider"]]), 3)
         first = h100[0]
         self.assertEqual((first["gpus"], first["engine"], first["kv_cache_dtype"], first["layout"]), (1, "vllm", "bf16", "single"))
-        self.assertTrue(any("per-card cap of 3" in r["reason"] for r in doc["rejected"]))
+        self.assertTrue(any("per-(card, precision) cap of 3" in r["reason"] for r in doc["rejected"]))
+        # wider layouts: native precision, bf16 KV, twice the minimal GPUs, TP and DP, vLLM/SGLang only
+        wide = [c for c in h100 if c["wider"]]
+        self.assertTrue(wide)
+        for c in wide:
+            self.assertEqual((c["gpus"], c["precision"], c["kv_cache_dtype"]), (2, "bf16", "bf16"))
+            self.assertIn(c["engine"], ("vllm", "sglang"))
+        dp = [c for c in wide if c["layout"] == "dp"]
+        self.assertTrue(dp and all(c["parallelism"]["dp"] == 2 and c["parallelism"]["tp"] == 1 for c in dp))
+        for c in doc["candidates"]:      # execution fields amo/engines.py reads; no parallelism inside engine_kwargs
+            self.assertTrue({"version", "vendor", "model", "parallelism", "engine_kwargs"} <= set(c))
+            self.assertFalse({"tensor_parallel_size", "tp_size", "data_parallel_size", "dp_size"} & set(c["engine_kwargs"]))
         self.assertEqual([c["id"] for c in doc["candidates"]], list(range(len(doc["candidates"]))))
 
     def test_kwargs_and_quality_gate(self):

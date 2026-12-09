@@ -170,9 +170,16 @@ def test_bench_arm_plan_and_configs(root):
     arms = bench.plan_arms(c, allc, ["baseline", "engine-default", "optimised"])
     assert [(a["arm"], a["engine"]) for a in arms] == [("baseline", "vllm"), ("engine-default", "sglang"),
                                                         ("engine-default", "trtllm"), ("optimised", "sglang")]
-    assert "trtllm" in arms[2]["unsupported"]
+    assert "unsupported" not in arms[2]                               # TRT-LLM runs through ladder.py's CmdServer
+    tcmd = bench.trtllm_cmd("engine-default", c, 8731)
+    assert tcmd[:3] == ["trtllm-serve", "serve", "/root/hf/Qwen/Qwen3-30B-A3B"] and tcmd[tcmd.index("--tp_size") + 1] == "2"
+    assert "--max_batch_size" not in tcmd                              # defaults: model + GPU count only
     base = bench.server_config("baseline", "vllm", c)
-    assert base == {"engine": "vllm", "model": "/root/hf/Qwen/Qwen3-30B-A3B", "revision": SHA, "tensor_parallel_size": 2}
+    # local checkpoint path, so no --revision; TP over the candidate's GPU count (equal-GPU comparison)
+    assert base == {"engine": "vllm", "model": "/root/hf/Qwen/Qwen3-30B-A3B", "revision": None, "tensor_parallel_size": 2}
+    dp = cand(parallelism={"tp": 1, "dp": 2})
+    assert bench.server_config("baseline", "vllm", dp)["tensor_parallel_size"] == 2
+    assert "--data-parallel-size" in bench.server_config("optimised", "vllm", dp)["extra_args"]
     ed = bench.server_config("engine-default", "sglang", c)
     assert "extra_args" not in ed                                   # defaults: model + GPU count only
     opt = bench.server_config("optimised", "sglang", c)
@@ -207,12 +214,12 @@ def test_bench_execute_layout(root, fake):
     assert len(specs) == 2 and rc == 0
 
 
-def test_bench_refuses_trtllm_arm_only(root, fake):
+def test_bench_runs_trtllm_arm_with_its_own_command(root, fake):
     host = _setup(root, cand(engine="trtllm", version="1.3.0rc16", engine_kwargs={}))
     cli.main(["--batch", "b1", "bench", "qwen3-30b-a3b", "--candidate", "c0", "--host", host, "--execute", "--workloads", "chat"])
     rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "bench" / "c0.json")
     opt = [a for a in rec["arms"] if a["arm"] == "optimised"][0]
-    assert "no trtllm engine" in opt["unsupported"]
+    assert opt["engine"] == "trtllm" and "no trtllm engine" not in str(opt.get("unsupported"))
 
 
 def test_quality_judge():

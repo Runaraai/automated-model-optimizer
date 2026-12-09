@@ -88,11 +88,40 @@ def run_intake(args) -> int:
     if args.index:
         total = (json.loads(Path(args.index).read_text()).get("metadata") or {}).get("total_size", total)
     prof = build_profile(cfg, safetensors_total_bytes=total, repo=hf.get("repo"))
+    prof["checkpoints"] = checkpoints_from(d, prof, hf, total)
     write_json(d / "profile.json", prof)
     pr = prof.get("params") or {}
     return report(args, f"{slug_of(args)}: {prof['architecture']} {prof['attention'].get('kind')} "
                         f"{'MoE' if prof.get('is_moe') else 'dense'} total {pr.get('total', 0) / 1e9:.2f}B "
                         f"active {pr.get('active', 0) / 1e9:.2f}B class_known={prof['class_known']}", prof)
+
+
+def _hf_bytes(rec: dict) -> int | None:
+    t = rec.get("safetensors_total_bytes") or rec.get("weights_bytes")
+    if t is None and rec.get("files"):
+        t = sum((f.get("size") or 0) for f in rec["files"]
+                if str(f.get("path") or f.get("name") or "").endswith(".safetensors")) or None
+    return t
+
+
+def checkpoints_from(d: Path, prof: dict, hf: dict, main_total: int | None) -> dict:
+    """precision -> {repo, revision, safetensors_total_bytes, quantization} for the main repo and every
+    hf-<precision>.json a per-precision checkpoint wrote (see `hf resolve` with a batch)."""
+    out = {}
+    main_prec = CAND.checkpoint_precision(prof)
+    out[main_prec] = {"repo": hf.get("repo"), "revision": hf.get("revision"),
+                      "safetensors_total_bytes": main_total, "quantization": prof.get("quantization"), "main": True}
+    for f in sorted(d.glob("hf-*.json")):
+        prec = f.stem[len("hf-"):]
+        rec = read_json(f) or {}
+        if rec.get("status") not in (None, "ok") or not rec.get("config"):
+            out[prec] = {"repo": rec.get("repo"), "status": rec.get("status"), "reason": rec.get("reason")}
+            continue
+        sub = build_profile(rec["config"], safetensors_total_bytes=_hf_bytes(rec), repo=rec.get("repo"))
+        out[prec] = {"repo": rec.get("repo"), "revision": rec.get("revision"), "safetensors_total_bytes": _hf_bytes(rec),
+                     "quantization": sub.get("quantization"), "native_precision": CAND.checkpoint_precision(sub),
+                     "main": False}
+    return out
 
 
 # ---- fit -------------------------------------------------------------------------------------

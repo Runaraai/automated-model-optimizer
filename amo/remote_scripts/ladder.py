@@ -70,8 +70,46 @@ def summary(m):
             "failures": m.get("requests_failed")}
 
 
+class CmdServer:
+    """Start an engine server from an explicit argv (engines layer4-m0's Server does not know, e.g. TRT-LLM's
+    `trtllm-serve`), log to a file, wait for GET /health == 200, stop it on exit."""
+
+    def __init__(self, cmd, log_path, port, timeout_s=1800):
+        self.cmd, self.log_path, self.port, self.timeout_s = cmd, log_path, port, timeout_s
+
+    def __enter__(self):
+        import urllib.request
+        self.log = open(self.log_path, "w")
+        self.proc = subprocess.Popen(self.cmd, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
+        t0 = time.time()
+        while time.time() - t0 < self.timeout_s:
+            if self.proc.poll() is not None:
+                raise RuntimeError(f"server exited with {self.proc.returncode} before /health (see {self.log_path})")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health", timeout=5) as r:
+                    if r.status == 200:
+                        return self
+            except Exception:
+                pass
+            time.sleep(3)
+        raise RuntimeError(f"no /health after {self.timeout_s} s")
+
+    def __exit__(self, *exc):
+        import signal
+        try:
+            os.killpg(self.proc.pid, signal.SIGINT)
+            self.proc.wait(timeout=60)
+        except Exception:
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except Exception:
+                pass
+        self.log.close()
+        return False
+
+
 def versions(engine):
-    mod = {"vllm": "vllm", "sglang": "sglang", "atom": "atom"}.get(engine, engine)
+    mod = {"vllm": "vllm", "sglang": "sglang", "atom": "atom", "trtllm": "tensorrt_llm"}.get(engine, engine)
     v = {}
     for name in (mod, "torch", "transformers"):
         try:
@@ -84,7 +122,11 @@ def versions(engine):
 def main():
     spec = json.load(open(sys.argv[1]))
     from transformers import AutoTokenizer
-    cfg = ServerConfig(**spec["server"])
+    server_cmd = spec.get("server_cmd")          # explicit argv (TRT-LLM); else layer4-m0's Server builds it
+    srv = dict(spec["server"])
+    if server_cmd:
+        srv["engine"] = "vllm"                     # ServerConfig only validates the name; the command is server_cmd
+    cfg = ServerConfig(**srv)
     cfg.label = spec["arm"]
     port = int(spec.get("port", 8731))
     tok = AutoTokenizer.from_pretrained(cfg.model, trust_remote_code=True)
@@ -101,7 +143,9 @@ def main():
         per_req = base.input_tokens + base.history_tokens + base.output_tokens
         record = {"engine": spec["engine"], "model": spec["model_key"], "precision": spec["precision"], "arm": spec["arm"],
                   "workload": base.to_dict(), "driven": "closed-loop ladder (onboard ladder.py over layer4-m0 pieces)",
-                  "config": cfg.to_dict(), "command": cfg.command(port), "versions": versions(spec["engine"]),
+                  "config": {**cfg.to_dict(), "engine": spec["engine"]} if server_cmd else cfg.to_dict(),
+                  "command": server_cmd or cfg.command(port), "versions": versions(spec["engine"]),
+                  "gpus": spec.get("gpus"), "host": spec.get("host"), "session_id": spec.get("session_id"),
                   "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "ladder": [], "loads": []}
 
         def go(reqs, concurrency=None):
@@ -109,7 +153,8 @@ def main():
             return asyncio.run(client.run(f"http://127.0.0.1:{port}/v1/completions", SERVED_NAME, reqs,
                                           concurrency=concurrency))
         try:
-            with Server(cfg, out / "server.log", port=port):
+            server = CmdServer(server_cmd, out / "server.log", port) if server_cmd else Server(cfg, out / "server.log", port=port)
+            with server:
                 go(workloads.build(replace(wspec, seed=999), corpus, 16), concurrency=8)       # warm-up
                 kv = kv_tokens(out / "server.log")
                 record["kv_capacity_tokens"] = kv

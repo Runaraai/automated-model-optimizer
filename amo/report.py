@@ -80,12 +80,23 @@ def read_arm(path: Path, rel_to: Path) -> dict:
         return {"status": "unsupported", "reason": str(cause)[:300], "source": src, "levels": {},
                 "host": d.get("host"), "session_id": d.get("session_id")}
     levels = {}
+    gpus = d.get("gpus")
+    mem_by_c = {int(e["concurrency"]): e.get("gpu_used_mib") for e in d.get("ladder", []) if "concurrency" in e}
     for m in d.get("loads", []):
         if m.get("load_kind") != "conc":
             continue
         c = int(m["load"])
-        levels[c] = {**level_metrics(m), "requests": m.get("requests")}
+        lv = {**level_metrics(m), "requests": m.get("requests")}
+        if lv.get("gpu_memory_used_mib") is None and mem_by_c.get(c) is not None:
+            lv["gpu_memory_used_mib"] = sum(mem_by_c[c]) if isinstance(mem_by_c[c], list) else mem_by_c[c]
+        if gpus and lv.get("output_tok_per_s") is not None:
+            lv["output_tok_per_s_per_gpu"] = lv["output_tok_per_s"] / gpus
+        levels[c] = lv
+    for e in d.get("ladder", []):          # levels the ladder refused (KV capacity): recorded, never interpolated
+        if e.get("status") == "unsupported" and int(e["concurrency"]) not in levels:
+            levels[int(e["concurrency"])] = {"status": "unsupported", "reason": e.get("reason", "")}
     return {"status": "ok", "source": src, "levels": levels, "engine_version": (d.get("versions") or {}).get(d.get("engine")),
+            "gpus": gpus, "kv_capacity_tokens": d.get("kv_capacity_tokens"),
             "host": d.get("host"), "session_id": d.get("session_id"), "started_utc": d.get("started_utc"),
             "gpu": (d.get("versions") or {}).get("gpu"), "workload_spec": d.get("workload"),
             "config": {k: (d.get("config") or {}).get(k) for k in ("kernels", "kv_cache_dtype", "quantization",
@@ -261,16 +272,18 @@ def render_md(rep: dict) -> str:
             if a["status"] == "unsupported":
                 L += [f"Did not start: {a['reason']}", "", f"Source: `{a['source']['run']}` sha256 `{a['source']['sha256'][:12]}`", ""]
                 continue
-            L.append("| concurrency | output tok/s | req/s | TTFT p50 | TTFT p99 | TPOT p50 | TPOT p90 | ITL p99 | e2e p50 | e2e p99 | failed | GPU mem MiB |")
-            L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+            L.append(f"GPUs: {a.get('gpus') or 'not recorded'}; KV capacity: {a.get('kv_capacity_tokens') or 'not reported'} tokens.")
+            L.append("")
+            L.append("| concurrency | output tok/s | tok/s per GPU | req/s | TTFT p50 | TTFT p99 | TPOT p50 | TPOT p90 | ITL p99 | e2e p50 | e2e p99 | failed | GPU mem MiB |")
+            L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
             for c in rep["ladder"]:
                 lv = a["levels"].get(str(c))
                 if lv is None:
-                    L.append(f"| {c} | missing |  |  |  |  |  |  |  |  |  |  |")
+                    L.append(f"| {c} | missing |  |  |  |  |  |  |  |  |  |  |  |")
                 elif lv["status"] == "unsupported":
-                    L.append(f"| {c} | unsupported: {lv['reason']} |  |  |  |  |  |  |  |  |  |  |")
+                    L.append(f"| {c} | unsupported: {lv['reason']} |  |  |  |  |  |  |  |  |  |  |  |")
                 else:
-                    L.append(f"| {c} | {_cell(lv, 'output_tok_per_s')} | {_cell(lv, 'request_per_s', 2)} | {_cell(lv, 'ttft_p50_ms', 1)} | "
+                    L.append(f"| {c} | {_cell(lv, 'output_tok_per_s')} | {_cell(lv, 'output_tok_per_s_per_gpu')} | {_cell(lv, 'request_per_s', 2)} | {_cell(lv, 'ttft_p50_ms', 1)} | "
                              f"{_cell(lv, 'ttft_p99_ms', 1)} | {_cell(lv, 'tpot_p50_ms', 2)} | {_cell(lv, 'tpot_p90_ms', 2)} | "
                              f"{_cell(lv, 'itl_p99_ms', 1)} | {_cell(lv, 'e2e_p50_ms')} | {_cell(lv, 'e2e_p99_ms')} | "
                              f"{lv.get('requests_failed', 0)}/{(lv.get('requests_ok') or 0) + (lv.get('requests_failed') or 0)} | "

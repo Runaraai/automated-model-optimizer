@@ -35,6 +35,25 @@ def load_candidate(batch: str, model: str, which: str) -> dict[str, Any]:
     raise KeyError(f"no candidate {which!r} in {path} (ids: {[c.get('id') for c in cands]})")
 
 
+def with_model_path(candidate: dict[str, Any], batch: str, model: str, host: Host) -> dict[str, Any]:
+    """Fill candidate.model.path (where the checkpoint lives ON the host) when candidates.json left it empty:
+    the `dest` of a finished download record for that repo (download.json / download-<precision>.json), else the
+    download script's own rule <hf_cache>/<repo>."""
+    m = dict(candidate.get("model") or {})
+    if m.get("path"):
+        return candidate
+    d = paths.model_dir(batch, model)
+    for f in sorted(d.glob("download*.json")):
+        rec = paths.read_json(f) or {}
+        if (rec.get("repo") or "").lower() == str(m.get("repo", "")).lower() and rec.get("host") == host.name \
+                and rec.get("state") == "done" and rec.get("dest"):
+            m["path"] = rec["dest"]
+            break
+    else:
+        m["path"] = f"{host.hf_cache.rstrip('/')}/{m['repo']}"
+    return {**candidate, "model": m}
+
+
 def env_record(host: Host, engine: str) -> dict[str, Any] | None:
     p = paths.envs_dir(host.name) / f"{engine}.json"
     return paths.read_json(p) if p.exists() else None

@@ -160,6 +160,16 @@ def fit_card(profile: dict, card: str, precision: str, kv_dtype: str = "bf16", c
     usable = mem * A["gpu_memory_utilization"]
     workspace = A["workspace_fixed_bytes"] + A["workspace_fraction_of_memory"] * mem
     w = weight_bytes(profile, precision)
+    ck = (profile.get("checkpoints") or {}).get(precision) or {}
+    real = ck.get("safetensors_total_bytes")
+    w_source = "computed from the geometry (module docstring)"
+    if real:
+        # The checkpoint that serves this precision is known: its bytes on disk win over the formula.
+        # Groups keep their computed proportions, scaled to the real total.
+        f = real / w["total"]
+        w = {g: int(v * f) for g, v in w.items() if g != "total"}
+        w["total"] = sum(w.values())
+        w_source = f"checkpoint {ck.get('repo')} safetensors bytes ({real})"
     kv = kv_bytes(profile, kv_dtype)
     maxpos = profile.get("max_position_embeddings") or 0
     configs, rejected = [], []
@@ -186,7 +196,7 @@ def fit_card(profile: dict, card: str, precision: str, kv_dtype: str = "bf16", c
     out = {
         "card": card, "precision": precision, "kv_cache_dtype": kv_dtype,
         "memory_gib": round(mem / GiB, 2), "memory_source": c.get("memory_source"),
-        "weights_total_gib": round(w["total"] / GiB, 2),
+        "weights_total_gib": round(w["total"] / GiB, 2), "weights_source": w_source,
         "kv_bytes_per_token": kv["per_token"], "kv_bytes_per_sequence": kv["per_sequence"],
         "fits": bool(configs), "min_gpus": min((x["gpus"] for x in configs), default=None),
         "configs": configs, "rejected": rejected, "assumptions": A,

@@ -16,7 +16,9 @@ requests at >= 90 %).
 Measurement reuses layer4-m0's Server/workloads/client/metrics through remote_scripts/ladder.py, run inside each
 arm's engine environment (runs/_envs/<host>/<engine>.json from `env create`). layer4-m0 and layer2 must be on the
 host under {workdir} (`--sync-code` copies their code, no results/). layer4-m0's Server has no TRT-LLM engine,
-so a trtllm arm is recorded `unsupported` until it does.
+so a trtllm arm starts `trtllm-serve` itself (ladder.py CmdServer) and drives it with the same client.
+Baseline and engine-default arms run on the SAME GPU count as the optimised candidate (TP over all of them),
+so a DP x2 or TP x2 candidate is compared at equal GPUs; run.json records `gpus`, `host` and `session_id`.
 
 Output (PART B's layout): runs/<batch>/<slug>/bench/<cand>/<card>/m0/<engine>/<model>/<precision>/<workload>/<arm>/run.json
 plus runs/<batch>/<slug>/bench/<cand>.json (the arm plan, what ran, what was unsupported and why).
@@ -70,10 +72,13 @@ def server_config(arm: str, engine: str, cand: dict) -> dict:
     """layer4.server.ServerConfig fields for an arm. Defaults mean: nothing but the model and its GPU count."""
     tp = int((cand.get("parallelism") or {}).get("tp", 1))
     m = cand["model"]
-    base = {"engine": engine, "model": m.get("path") or m["repo"], "revision": m.get("revision"),
-            "tensor_parallel_size": tp if tp > 1 else None}
     if arm != "optimised":
-        return base
+        # defaults on the SAME GPU count as the optimised candidate (equal-GPU comparison): TP over all of them
+        n = engines.gpu_count(cand)
+        return {"engine": engine, "model": m.get("path") or m["repo"], "revision": None,
+                "tensor_parallel_size": n if n > 1 else None}
+    base = {"engine": engine, "model": m.get("path") or m["repo"], "revision": None,
+            "tensor_parallel_size": tp if tp > 1 else None}
     par = engines._parallel_args(engine, cand["parallelism"])[2:]          # tp goes through tensor_parallel_size
     return {**base, "extra_args": par + engines.kwarg_args(engine, cand["engine_kwargs"]),
             "engine_env": engines.engine_env(cand)}
@@ -94,10 +99,16 @@ def plan_arms(cand: dict, all_cands: list[dict], wanted: list[str]) -> list[dict
                          "version": next(str(c["version"]) for c in all_cands if c["engine"] == eng)})
     if "optimised" in wanted:
         arms.append({"arm": "optimised", "engine": cand["engine"], "version": str(cand["version"])})
-    for a in arms:
-        if a["engine"] == "trtllm":
-            a["unsupported"] = "layer4-m0's Server has no trtllm engine; the ladder cannot drive TRT-LLM yet"
     return arms
+
+
+def trtllm_cmd(arm: str, cand: dict, port: int) -> list[str]:
+    """trtllm-serve argv for a TRT-LLM arm: defaults (model + TP over the candidate's GPUs) or the full candidate."""
+    if arm == "optimised" and cand["engine"] == "trtllm":
+        return engines.serve_argv(cand, port)
+    n = engines.gpu_count(cand)
+    c = {**cand, "engine": "trtllm", "engine_kwargs": {}, "parallelism": {"tp": n, "pp": 1, "dp": 1}}
+    return engines.serve_argv(c, port)
 
 
 def estimate_arm_s(workloads_: list[str], ladder: list[int], min_req: int, per_c: int, open_loop: bool) -> float:
@@ -121,6 +132,7 @@ def cmd_bench(args) -> int:
     cand = execution.load_candidate(args.batch, slug, args.candidate)
     all_c = _all_candidates(args.batch, slug)
     host = execution.resolve_host(args.host)
+    cand = execution.with_model_path(cand, args.batch, slug, host)
     wl = [w for w in args.workloads.split(",") if w]
     ladder = [int(x) for x in args.ladder.split(",") if x]
     arms = plan_arms(cand, all_c, [a for a in args.arms.split(",") if a])
@@ -157,6 +169,7 @@ def cmd_bench(args) -> int:
             if r.rc:
                 return fail(args, f"sync of {repo} failed: {r.stderr[-300:]}")
     tools = f"{wd}/tools"
+    session_id = f"{host.name}-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
     remote.run(host, f"mkdir -p {shlex.quote(tools)} {shlex.quote(out_root_remote)}", timeout_s=60, allow_users_box=args.allow_users_box)
     remote.put(host, str(LADDER_SRC), f"{tools}/ladder.py", allow_users_box=args.allow_users_box)
     for a in arms:
@@ -168,6 +181,8 @@ def cmd_bench(args) -> int:
             continue
         spec = {"arm": a["arm"], "engine": a["engine"], "model_key": model_key, "precision": cand.get("precision", "bf16"),
                 "server": server_config(a["arm"], a["engine"], cand), "workloads": wl, "ladder": ladder,
+                "server_cmd": trtllm_cmd(a["arm"], cand, 8731) if a["engine"] == "trtllm" else None,
+                "gpus": engines.gpu_count(cand), "host": host.name, "session_id": session_id,
                 "min_requests": args.min_requests, "per_concurrency": args.per_concurrency,
                 "open_loop_fractions": [] if args.no_open_loop else list(OPEN_FRACTIONS), "open_loop_min_requests": 1000,
                 "out_root": out_root_remote, "port": 8731,

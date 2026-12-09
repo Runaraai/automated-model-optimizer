@@ -25,6 +25,7 @@ def cmd_launch(args) -> int:
         return fail(args, "--batch is required")
     cand = execution.load_candidate(args.batch, args.slug, args.candidate)
     host = execution.resolve_host(args.host)
+    cand = execution.with_model_path(cand, args.batch, args.slug, host)
     slug = paths.slug(args.slug)
     try:
         engines.validate(cand)

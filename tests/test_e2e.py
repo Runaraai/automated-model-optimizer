@@ -33,7 +33,8 @@ class EndToEnd(unittest.TestCase):
             amd = [x for x in c["rejected"] if x.get("card") == "amd-mi355x"]
             self.assertTrue(amd and all("not verified" in x["reason"] for x in amd))
             self.assertFalse([x for x in c["candidates"] if x["card"] == "amd-mi355x"])
-            self.assertTrue(all(x["gpus"] == 1 for x in c["candidates"]))
+            self.assertTrue(all(x["gpus"] == 1 for x in c["candidates"] if not x["wider"]))
+            self.assertTrue(all(x["gpus"] == 2 for x in c["candidates"] if x["wider"]))
             fp8w = next(x for x in c["candidates"] if x["precision"] == "fp8")
             self.assertEqual(fp8w["engine_kwargs"].get("quantization"), "fp8")
             self.assertTrue(fp8w["requires_quality_gate"])
