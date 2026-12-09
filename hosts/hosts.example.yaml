@@ -1,0 +1,39 @@
+# Copy to hosts/hosts.yaml (gitignored) and fill in. Store key PATHS only, never keys, passwords or tokens.
+# HF_TOKEN is read from the host's own environment at download time; it is never written here.
+#
+# owner: user          someone's own billed box. Nothing probes or runs on it unless the command is given
+#                      an explicit override (--i-own-this-check, --allow-users-box). Never stop or delete it.
+# owner: claude-bench  a temporary instance rented by runara-bench (label claude-bench); destroyed after its job.
+# status: unverified | ok | gone
+hosts:
+  - name: h100-a
+    provider: vast            # own | vast | aws | gcp | other
+    vendor: nvidia            # nvidia | amd | google | aws | qualcomm
+    card: nvidia-h100-80gb-hbm3   # an id from config/cards.yaml
+    gpus: 4
+    ssh:
+      host: 203.0.113.10      # documentation address; replace
+      port: 22
+      user: root
+      key_path: ~/.ssh/id_ed25519_vastai
+    workdir: /root/onboard
+    hf_cache: /root/hf
+    docker: false             # Vast instances are containers already: no docker inside
+    container_runtime: none   # docker | podman | none (none = use a uv venv from `env create`)
+    owner: user
+    status: unverified
+    notes: example entry
+
+  - name: mi355x-a
+    provider: other
+    vendor: amd
+    card: amd-mi355x
+    gpus: 8
+    ssh: {host: 203.0.113.20, port: 22, user: ubuntu, key_path: ~/.ssh/id_ed25519}
+    workdir: /data/onboard
+    hf_cache: /data/hf
+    docker: true
+    container_runtime: docker
+    owner: user
+    status: unverified
+    notes: example AMD bare-metal box with docker
