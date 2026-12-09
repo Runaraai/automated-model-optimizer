@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from onboard import cli, engines, execution, hostsfile, paths
-from onboard.verbs import bench, quality, tune
+from amo import cli, engines, execution, hostsfile, paths
+from amo.verbs import bench, quality, tune
 
 SHA = "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
 
@@ -94,7 +94,7 @@ def _setup(root, c=None, env_runtime="venv"):
 def probe_reply(phases=None, probes=None, greedy=None, ok=True):
     res = {"phases_s": phases or {"weights_loaded": 30.0, "health_ok": 48.1, "first_answer": 48.2}, "stop_s": 0.5,
            "smoke": [{"prompt": "p", "nonempty": True, "text": "x"}], "probes": probes or [], "greedy": greedy, "ok": ok}
-    return f"ONBOARD_RESULT {json.dumps(res)}\nRUNARA_STATE={'done' if ok else 'failed'}\n"
+    return f"AMO_RESULT {json.dumps(res)}\nRUNARA_STATE={'done' if ok else 'failed'}\n"
 
 
 def test_wrap_container_and_venv(root):
@@ -196,7 +196,7 @@ def test_bench_dry_run_prints_ladder(root, fake, capsys):
 
 def test_bench_execute_layout(root, fake):
     host = _setup(root)
-    fake.responder = lambda h, s: (0, 'ONBOARD_ARM {"workload": "chat", "arm": "x", "error": null, "levels": 7}\nRUNARA_STATE=done\n', "")
+    fake.responder = lambda h, s: (0, 'AMO_ARM {"workload": "chat", "arm": "x", "error": null, "levels": 7}\nRUNARA_STATE=done\n', "")
     rc = cli.main(["--batch", "b1", "bench", "qwen3-30b-a3b", "--candidate", "c0", "--host", host, "--execute",
                    "--workloads", "chat"])
     rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "bench" / "c0.json")

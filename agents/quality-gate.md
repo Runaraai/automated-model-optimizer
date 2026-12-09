@@ -22,10 +22,10 @@ Makes sure a faster configuration still gives the same quality of answers.
 
 ## Commands you may run
 
-- `python -m onboard quality <slug> --candidate <N>` (add `--execute` only in
+- `python -m amo quality <slug> --candidate <N>` (add `--execute` only in
   execute mode)
-- `python -m onboard state <slug> set <stage> <status> --reason "<why>"`
-- `python -m onboard status --batch <id>`
+- `python -m amo state <slug> set <stage> <status> --reason "<why>"`
+- `python -m amo status --batch <id>`
 
 ## Checklist
 
@@ -66,7 +66,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

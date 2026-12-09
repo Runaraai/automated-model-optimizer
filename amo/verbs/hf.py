@@ -104,8 +104,8 @@ T1=$(date +%s.%N)
 cd "$DEST"
 ls *.safetensors >/dev/null 2>&1 && sha256sum *.safetensors > .onboard-sha256.txt || : > .onboard-sha256.txt
 BYTES=$(find . -type f ! -name '.onboard-*' -printf '%s\n' | awk '{{s+=$1}} END {{print s+0}}')
-echo "ONBOARD_DOWNLOAD {{\"bytes\": $BYTES, \"t0\": $T0, \"t1\": $T1, \"dest\": \"$DEST\"}}"
-cat .onboard-sha256.txt | sed 's/^/ONBOARD_SHA /'
+echo "AMO_DOWNLOAD {{\"bytes\": $BYTES, \"t0\": $T0, \"t1\": $T1, \"dest\": \"$DEST\"}}"
+cat .onboard-sha256.txt | sed 's/^/AMO_SHA /'
 echo RUNARA_STATE=done
 """
 
@@ -122,13 +122,13 @@ def download_script(host, rec: dict) -> tuple[str, str]:
 def parse_download(stdout: str) -> dict:
     res: dict = {"sha256": {}}
     for ln in stdout.splitlines():
-        if ln.startswith("ONBOARD_DOWNLOAD "):
-            d = json.loads(ln[len("ONBOARD_DOWNLOAD "):])
+        if ln.startswith("AMO_DOWNLOAD "):
+            d = json.loads(ln[len("AMO_DOWNLOAD "):])
             secs = max(float(d["t1"]) - float(d["t0"]), 1e-9)
             res.update(bytes=int(d["bytes"]), seconds=round(secs, 2), gb_per_s=round(int(d["bytes"]) / secs / 1e9, 3),
                        dest=d["dest"])
-        elif ln.startswith("ONBOARD_SHA "):
-            parts = ln[len("ONBOARD_SHA "):].split()
+        elif ln.startswith("AMO_SHA "):
+            parts = ln[len("AMO_SHA "):].split()
             if len(parts) == 2:
                 res["sha256"][parts[1]] = parts[0]
     return res

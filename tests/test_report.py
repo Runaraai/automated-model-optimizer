@@ -5,8 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from onboard import batch as B
-from onboard import report as R
+from amo import batch as B
+from amo import report as R
 from tests.harness import FIXTURES, TempRuns, run
 
 BENCH = FIXTURES / "bench"

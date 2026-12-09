@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from onboard import remote
+from amo import remote
 
 REPO = Path(__file__).resolve().parent.parent
 DUMMY_TOKEN = "hf_DUMMYtokenVALUEfor_tests_0123456789abcdef"
@@ -57,9 +57,9 @@ def root(tmp_path, monkeypatch):
     tok = tmp_path / "hf_token"
     tok.write_text(DUMMY_TOKEN + "\n")
     tok.chmod(0o600)
-    monkeypatch.setenv("ONBOARD_ROOT", str(tmp_path))
-    monkeypatch.setenv("ONBOARD_HOSTS", str(hosts))
-    monkeypatch.setenv("ONBOARD_HF_TOKEN_FILE", str(tok))
+    monkeypatch.setenv("AMO_ROOT", str(tmp_path))
+    monkeypatch.setenv("AMO_HOSTS", str(hosts))
+    monkeypatch.setenv("AMO_HF_TOKEN_FILE", str(tok))
     monkeypatch.delenv("HF_TOKEN", raising=False)
     return tmp_path
 

@@ -14,9 +14,9 @@ stage) and **report** (at the end). The prompt names the mode.
 
 - The batch file (`batches/<batch-id>.yaml`): models, precisions, cards,
   engines per vendor, workloads, budget, hosts.
-- `hosts/hosts.yaml` through `python -m onboard hosts list` (never read key
+- `hosts/hosts.yaml` through `python -m amo hosts list` (never read key
   files).
-- `runs/<batch>/<slug>/state.json` through `python -m onboard status --batch <id>`.
+- `runs/<batch>/<slug>/state.json` through `python -m amo status --batch <id>`.
 - In schedule mode: each model's `candidates.json` and `fit.json`.
 - In report mode: the results the workflow passes you.
 - `../runara-bench` ledger and `vastai` credit (read-only), when the batch
@@ -33,9 +33,9 @@ stage) and **report** (at the end). The prompt names the mode.
 
 ## Commands you may run
 
-- `python -m onboard status --batch <id>`
-- `python -m onboard hosts list`
-- `python -m onboard state <slug> set <stage> <status> --reason "<why>"`
+- `python -m amo status --batch <id>`
+- `python -m amo hosts list`
+- `python -m amo state <slug> set <stage> <status> --reason "<why>"`
   (report mode only, and only to record budget or scheduling stops)
 - Read-only: `cat batches/<id>.yaml`, `ls runs/<id>`, reading JSON under
   `runs/`, `../runara-bench` ledger files.
@@ -100,7 +100,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

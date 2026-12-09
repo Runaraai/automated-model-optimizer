@@ -1,6 +1,6 @@
 ---
 name: kernel-selector
-description: Maps a model's operators to Layer 1 units and geometries, checks Layer 1 lookup coverage, decides whether missing cells are worth a sweep and requests it, and translates measured winners into engine flags the app already maps. Use for the kernels stage of runara-onboard.
+description: Maps a model's operators to Layer 1 units and geometries, checks Layer 1 lookup coverage, decides whether missing cells are worth a sweep and requests it, and translates measured winners into engine flags the app already maps. Use for the kernels stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
@@ -33,9 +33,9 @@ engine flags the app can launch.
 
 ## Commands you may run
 
-- `python -m onboard kernels <slug>`
-- `python -m onboard state <slug> set <stage> <status> --reason "<why>"`
-- `python -m onboard status --batch <id>`
+- `python -m amo kernels <slug>`
+- `python -m amo state <slug> set <stage> <status> --reason "<why>"`
+- `python -m amo status --batch <id>`
 - Read-only inspection of `../layer1` files.
 
 ## Checklist
@@ -85,7 +85,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

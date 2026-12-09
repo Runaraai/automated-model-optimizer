@@ -155,7 +155,7 @@ def main():
             all_ok = False
         record["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         (out / "run.json").write_text(json.dumps(record, indent=1))
-        print(f"ONBOARD_ARM {json.dumps({'workload': wname, 'arm': spec['arm'], 'error': record.get('error'), 'levels': len(record['ladder'])})}")
+        print(f"AMO_ARM {json.dumps({'workload': wname, 'arm': spec['arm'], 'error': record.get('error'), 'levels': len(record['ladder'])})}")
     print("RUNARA_STATE=" + ("done" if all_ok else "failed"))
 
 

@@ -1,6 +1,6 @@
 """Read-only Hugging Face Hub queries: pinned revision, files and sizes, gating, licence, config.json.
 
-The token (onboard.secrets.hf_token: env HF_TOKEN, then ~/.config/runara-onboard/hf_token) is sent only as an
+The token (amo.secrets.hf_token: env HF_TOKEN, then ~/.config/amo/hf_token) is sent only as an
 Authorization header. It never appears in a URL, an error message or a returned dict. A gated repo that answers
 401/403 is reported as `blocked: token lacks gated access` (fine-grained tokens often lack gated-repo access),
 not as a generic failure.
@@ -17,7 +17,7 @@ from typing import Any, Callable
 from . import secrets
 
 HF = "https://huggingface.co"
-UA = "runara-onboard/0.1 (hf resolve)"
+UA = "automated-model_optimizer/0.1 (hf resolve)"
 
 # files every serving engine needs from a checkpoint
 BASE_PATTERNS = ["*.safetensors", "*.safetensors.index.json", "config.json", "generation_config.json",

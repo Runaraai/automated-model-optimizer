@@ -1,6 +1,6 @@
 ---
 name: env-builder
-description: Checks hosts (ssh, GPU probe, memory per GPU, disk, docker) and creates the pinned engine environments on them; owns host hygiene (no stray servers, free GPUs, disk headroom). Use before any GPU stage of runara-onboard on a host.
+description: Checks hosts (ssh, GPU probe, memory per GPU, disk, docker) and creates the pinned engine environments on them; owns host hygiene (no stray servers, free GPUs, disk headroom). Use before any GPU stage of automated-model_optimizer on a host.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
@@ -31,10 +31,10 @@ and own host hygiene for the lane.
 
 ## Commands you may run
 
-- `python -m onboard hosts list`
-- `python -m onboard hosts check <host>`
-- `python -m onboard versions verify`
-- `python -m onboard env create <engine> --vendor <vendor> --host <host>` (add
+- `python -m amo hosts list`
+- `python -m amo hosts check <host>`
+- `python -m amo versions verify`
+- `python -m amo env create <engine> --vendor <vendor> --host <host>` (add
   `--execute` only in execute mode)
 
 ## Checklist
@@ -84,7 +84,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

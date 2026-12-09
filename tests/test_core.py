@@ -7,8 +7,8 @@ import stat
 import pytest
 import yaml
 
-from onboard import cli, config, hostsfile, paths, registry, remote
-from onboard.remote import Result
+from amo import cli, config, hostsfile, paths, registry, remote
+from amo.remote import Result
 
 
 # ---------- paths ----------

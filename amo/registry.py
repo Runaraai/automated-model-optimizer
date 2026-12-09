@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable
 
-UA = "runara-onboard/0.1 (registry check)"
+UA = "automated-model_optimizer/0.1 (registry check)"
 ACCEPT = ", ".join([
     "application/vnd.oci.image.index.v1+json",
     "application/vnd.docker.distribution.manifest.list.v2+json",

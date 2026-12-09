@@ -1,11 +1,11 @@
 import json
 import unittest
 
-from onboard import fit as F
-from onboard.profile import build_profile
+from amo import fit as F
+from amo.profile import build_profile
 from tests.harness import CONFIGS, TempRuns, run
 
-from onboard.cards import load_cards
+from amo.cards import load_cards
 
 GiB = 1024 ** 3
 

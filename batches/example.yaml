@@ -1,4 +1,4 @@
-# Example batch (DESIGN.md "Batch file"). Validate with: python -m onboard batch validate batches/example.yaml
+# Example batch (DESIGN.md "Batch file"). Validate with: python -m amo batch validate batches/example.yaml
 id: example-2026-12
 models:
   - repo: Qwen/Qwen3-30B-A3B

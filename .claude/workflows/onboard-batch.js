@@ -1,7 +1,7 @@
 export const meta = {
   name: 'onboard-batch',
   description: 'Onboard a batch of models: plan, analyse in parallel, measure per host, emit catalog options, verify',
-  whenToUse: 'Run or resume a runara-onboard batch file (batches/<id>.yaml). Args: {batch, execute?, maxAgents?, chunkSize?}',
+  whenToUse: 'Run or resume a automated-model_optimizer batch file (batches/<id>.yaml). Args: {batch, execute?, maxAgents?, chunkSize?}',
   phases: [
     { title: 'Plan', detail: 'coordinator reads the batch, hosts, state and budget' },
     { title: 'Analyse', detail: 'resolve, intake, fit, support, kernels, balance plan, candidates: CPU, chunks of models in parallel' },
@@ -27,7 +27,7 @@ export const meta = {
 //
 // STATE AND SPEND
 // The script has no filesystem access. Agents change state only through
-// `python -m onboard state ...`; this script only routes work and adds up the
+// `python -m amo state ...`; this script only routes work and adds up the
 // spend_usd each agent reports. Dry run is the default (args.execute false):
 // GPU lanes are not started and the report lists what needs approval.
 // Resume: rerun with the same args. Every agent checks `onboard status` and
@@ -202,13 +202,13 @@ async function spawn(role, prompt, opts) {
 
 function stageText(role, stage, slugs, extra) {
   return [
-    `You are the ${role} for the runara-onboard batch in ${BATCH} (batch id ${batchId}).`,
+    `You are the ${role} for the automated-model_optimizer batch in ${BATCH} (batch id ${batchId}).`,
     `Stage(s): ${stage}. Models: ${slugs.join(', ')}.`,
     EXECUTE
       ? 'Execute mode: ON. State each step\'s time and cost ceiling before starting it and stay inside it.'
       : 'Execute mode: OFF. Dry run: prepare and cost only, never pass --execute; report GPU work as planned.',
     extra || '',
-    `Before each model, run \`python -m onboard status --batch ${batchId}\`. A stage already done: report it done with its existing outputs and do not redo it. A model whose earlier stages are not done or skipped: report it blocked with that reason.`,
+    `Before each model, run \`python -m amo status --batch ${batchId}\`. A stage already done: report it done with its existing outputs and do not redo it. A model whose earlier stages are not done or skipped: report it blocked with that reason.`,
     'Return one results entry per model per stage you handled, plus human_actions and any checklist items you could not tick.',
   ].join('\n')
 }
@@ -229,7 +229,7 @@ phase('Plan')
 let batchId = BATCH.replace(/^.*\//, '').replace(/\.ya?ml$/, '')
 const plan = await spawn('coordinator', [
   `Mode: PLAN. Batch file: ${BATCH}. Execute mode: ${EXECUTE ? 'ON' : 'OFF'}.`,
-  'Read the batch, `python -m onboard hosts list` and `python -m onboard status --batch <id>`.',
+  'Read the batch, `python -m amo hosts list` and `python -m amo status --batch <id>`.',
   'Return every model with its next pending stage, the hosts the batch uses, the budget split (with at least 10 percent reserve and any spend already recorded for this batch), and stop=true only for a reason in your stop conditions.',
 ].join('\n'), { label: 'coordinator:plan', phase: 'Plan', schema: PLAN_SCHEMA })
 
@@ -264,7 +264,7 @@ phase('Analyse')
 const CPU_STAGES = [
   { role: 'intake-analyst', stage: 'resolve, intake', extra: 'Resolve and intake only; downloads happen later on the GPU host.' },
   { role: 'fit-planner', stage: 'fit' },
-  { role: 'engine-scout', stage: 'support', extra: 'Run `python -m onboard versions verify` once, then `support <slug> --from-source` per model. In-env checks happen later on hosts.' },
+  { role: 'engine-scout', stage: 'support', extra: 'Run `python -m amo versions verify` once, then `support <slug> --from-source` per model. In-env checks happen later on hosts.' },
   { role: 'kernel-selector', stage: 'kernels', extra: 'Put every missing Layer 1 sweep worth running in human_actions with its sweep config path.' },
   { role: 'moe-balancer', stage: 'balance', extra: 'Analysis only: dense models skipped; for MoE models write the measurement plan and memory cost. The gamma measurement itself happens in the Measure phase; report MoE models as planned here.' },
   { role: 'fit-planner', stage: 'candidates' },
@@ -286,7 +286,7 @@ phase('Schedule')
 const schedule = await spawn('coordinator', [
   `Mode: SCHEDULE. Batch file: ${BATCH} (id ${batchId}). Execute mode: ${EXECUTE ? 'ON' : 'OFF'}.`,
   `Models in this run: ${models.map((m) => m.slug).join(', ')}.`,
-  'Read each model\'s candidates.json and fit.json and `python -m onboard status`.',
+  'Read each model\'s candidates.json and fit.json and `python -m amo status`.',
   'Build lanes: one per owned host the batch names, plus one single "rent" lane for every rent:<card> entry (one rental at a time).',
   'Order models in a lane so each engine is created once. Leave out models with zero candidates (not_scheduled, with the reason).',
   `Batch budget left for GPU work: $${batchCeiling().toFixed(2)}; per model: $${budget.usd_per_model}. Give each model an est_usd.`,

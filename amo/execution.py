@@ -3,7 +3,7 @@ environment (container or venv), ship server_probe.py plus a JSON spec, run it, 
 
 Inputs it relies on:
 - runs/<batch>/<slug>/candidates.json  (PART B) : {"candidates": [<candidate>, ...]}; the format is documented in
-  onboard/engines.py. `--candidate` takes an id or a 0-based index.
+  amo/engines.py. `--candidate` takes an id or a 0-based index.
 - runs/_envs/<host>/<engine>.json      (env create) : container image or venv python for that engine.
 """
 from __future__ import annotations
@@ -89,8 +89,8 @@ def run_probe(host: Host, spec: dict[str, Any], local_out: Path, timeout_s: floa
     remote.get(host, rdir.rstrip("/") + "/", str(local_out) + "/", allow_users_box=allow_users_box)
     parsed = None
     for ln in res.stdout.splitlines():
-        if ln.startswith("ONBOARD_RESULT "):
-            parsed = json.loads(ln[len("ONBOARD_RESULT "):])
+        if ln.startswith("AMO_RESULT "):
+            parsed = json.loads(ln[len("AMO_RESULT "):])
     return {"state": res.state, "rc": res.rc, "duration_s": round(res.duration_s, 1), "result": parsed,
             "stderr_tail": res.stderr[-1500:]}
 

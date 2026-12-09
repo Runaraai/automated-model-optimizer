@@ -188,7 +188,7 @@ def cmd_bench(args) -> int:
                   f"{{ echo 'layer4-m0/layer2 missing on host (use --sync-code)'; echo RUNARA_STATE=missing-code; exit 4; }}\n{script}")
         res = remote.run(host, script, timeout_s=args.timeout, allow_users_box=args.allow_users_box)
         a.update(state=res.state, rc=res.rc, duration_s=round(res.duration_s, 1),
-                 workload_results=[json.loads(ln[len("ONBOARD_ARM "):]) for ln in res.stdout.splitlines() if ln.startswith("ONBOARD_ARM ")],
+                 workload_results=[json.loads(ln[len("AMO_ARM "):]) for ln in res.stdout.splitlines() if ln.startswith("AMO_ARM ")],
                  stderr_tail=res.stderr[-1500:])
     local = paths.model_dir(args.batch, slug) / "bench" / str(cand["id"])
     remote.get(host, f"{wd}/runs/{args.batch}/{slug}/bench/{cand['id']}/", str(local) + "/", allow_users_box=args.allow_users_box)

@@ -1,6 +1,6 @@
 ---
 name: benchmarker
-description: Runs the layer4-m0 arms (default, capped, selected) for tuned candidates, with a same-session saturation probe and load points at and above saturation. Use for the bench stage of runara-onboard.
+description: Runs the layer4-m0 arms (default, capped, selected) for tuned candidates, with a same-session saturation probe and load points at and above saturation. Use for the bench stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
@@ -28,10 +28,10 @@ Produces the request-level measurements the catalog option is built from.
 
 ## Commands you may run
 
-- `python -m onboard bench <slug> --candidate <N> --host <host>` (add
+- `python -m amo bench <slug> --candidate <N> --host <host>` (add
   `--execute` only in execute mode)
-- `python -m onboard state <slug> set <stage> <status> --reason "<why>"`
-- `python -m onboard status --batch <id>`
+- `python -m amo state <slug> set <stage> <status> --reason "<why>"`
+- `python -m amo status --batch <id>`
 
 ## Checklist
 
@@ -79,7 +79,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from onboard import cli, envs, hf_api, hostsfile, paths, secrets
+from amo import cli, envs, hf_api, hostsfile, paths, secrets
 from tests.conftest import DUMMY_TOKEN, REPO
 
 FIX = REPO / "tests" / "fixtures"
@@ -65,7 +65,7 @@ def test_token_resolution_order(root, monkeypatch, tmp_path):
     monkeypatch.setenv("HF_TOKEN", "hf_fromenv")
     assert secrets.hf_token() == ("hf_fromenv", "env")
     monkeypatch.delenv("HF_TOKEN")
-    monkeypatch.setenv("ONBOARD_HF_TOKEN_FILE", str(tmp_path / "missing"))
+    monkeypatch.setenv("AMO_HF_TOKEN_FILE", str(tmp_path / "missing"))
     assert secrets.hf_token() == (None, "none")
     assert secrets.redact(f"x {DUMMY_TOKEN} y", DUMMY_TOKEN) == "x [REDACTED] y"
 
@@ -79,8 +79,8 @@ def test_download_never_leaks_token(root, fake, monkeypatch, capsys, host):
     get, rec = _hub()
     monkeypatch.setattr(hf_api, "get", get)
     # the "host" echoes everything it can see, including its env, to prove the token is not in any of it
-    fake.responder = lambda h, s: (0, f"ONBOARD_DOWNLOAD {{\"bytes\": {rec['download_bytes']}, \"t0\": 0, \"t1\": 50, \"dest\": \"/root/hf/Qwen/Qwen3-8B\"}}\n"
-                                      f"ONBOARD_SHA abc  model-00001-of-00005.safetensors\nRUNARA_STATE=done\n", "")
+    fake.responder = lambda h, s: (0, f"AMO_DOWNLOAD {{\"bytes\": {rec['download_bytes']}, \"t0\": 0, \"t1\": 50, \"dest\": \"/root/hf/Qwen/Qwen3-8B\"}}\n"
+                                      f"AMO_SHA abc  model-00001-of-00005.safetensors\nRUNARA_STATE=done\n", "")
     rc = cli.main(["--batch", "b1", "hf", "resolve", "Qwen/Qwen3-8B"])
     assert rc == 0
     rc = cli.main(["--batch", "b1", "hf", "download", "Qwen/Qwen3-8B", "--host", host, "--execute", "--json"])
@@ -103,7 +103,7 @@ def test_download_never_leaks_token(root, fake, monkeypatch, capsys, host):
 def test_download_script_contents(root):
     host = hostsfile.get("rented")
     rec = json.loads((FIX / "hf_qwen_qwen3-8b.json").read_text())
-    script, dest = __import__("onboard.verbs.hf", fromlist=["x"]).download_script(host, rec)
+    script, dest = __import__("amo.verbs.hf", fromlist=["x"]).download_script(host, rec)
     assert dest == "/root/hf/Qwen/Qwen3-8B"
     assert "HF_HUB_DISABLE_XET=1" in script and "max_workers=16" in script and rec["revision"] in script
     assert "RUNARA_STATE=refused-disk" in script and str(int(rec["download_bytes"] * 1.1)) in script
@@ -132,10 +132,10 @@ def _verify_all(root):
 
 def test_env_create_docker_and_venv(root, fake, capsys):
     _verify_all(root)
-    fake.responder = lambda h, s: (0, 'ONBOARD_SMOKE {"engine_version": "0.31.0+rocm723", "torch": "2.13", "hip": "7.2", "gpus": ["MI355X"]}\nRUNARA_STATE=done\n', "")
+    fake.responder = lambda h, s: (0, 'AMO_SMOKE {"engine_version": "0.31.0+rocm723", "torch": "2.13", "hip": "7.2", "gpus": ["MI355X"]}\nRUNARA_STATE=done\n', "")
     # AMD pins have no image: refused even when marked verified
     assert cli.main(["env", "create", "vllm", "--vendor", "amd", "--host", "dockerbox", "--execute"]) == 2
-    fake.responder = lambda h, s: (0, 'ONBOARD_SMOKE {"engine_version": "0.34.0", "torch": "2.14.0", "cuda": "13.0", "gpus": ["H100"]}\nRUNARA_STATE=done\n', "")
+    fake.responder = lambda h, s: (0, 'AMO_SMOKE {"engine_version": "0.34.0", "torch": "2.14.0", "cuda": "13.0", "gpus": ["H100"]}\nRUNARA_STATE=done\n', "")
     assert cli.main(["env", "create", "vllm", "--vendor", "nvidia", "--host", "rented", "--execute"]) == 0
     rec = paths.read_json(root / "runs" / "_envs" / "rented" / "vllm.json")
     assert rec["runtime"] == "venv" and rec["ok"] and rec["smoke"]["engine_version"] == "0.34.0"
@@ -156,4 +156,4 @@ def test_container_script(root):
     script, rec = envs.create_script(pin, h)
     assert "docker pull lmsysorg/sglang:v0.5.23-cu130" in script and "--gpus all" in script and rec["runtime"] == "docker"
     assert envs.gpu_flags("amd")[:2] == ["--device", "/dev/kfd"]
-    assert envs.parse_smoke('x\nONBOARD_SMOKE {"a": 1}\n') == {"a": 1}
+    assert envs.parse_smoke('x\nAMO_SMOKE {"a": 1}\n') == {"a": 1}

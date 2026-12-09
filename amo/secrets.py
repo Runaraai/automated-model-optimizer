@@ -1,7 +1,7 @@
 """The Hugging Face token: where it is found, and how it is kept out of argv, logs and JSON.
 
-Resolution order: env HF_TOKEN, then ~/.config/runara-onboard/hf_token (one line, should be 0600;
-ONBOARD_HF_TOKEN_FILE overrides the path for tests), then none (public repos only).
+Resolution order: env HF_TOKEN, then ~/.config/amo/hf_token (one line, should be 0600;
+AMO_HF_TOKEN_FILE overrides the path for tests), then none (public repos only).
 
 Rules:
 - Never put the token on a command line (argv is visible in `ps` on both machines).
@@ -13,11 +13,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-DEFAULT_FILE = Path.home() / ".config" / "runara-onboard" / "hf_token"
+DEFAULT_FILE = Path.home() / ".config" / "automated-model_optimizer" / "hf_token"
 
 
 def token_file() -> Path:
-    return Path(os.environ.get("ONBOARD_HF_TOKEN_FILE", DEFAULT_FILE)).expanduser()
+    return Path(os.environ.get("AMO_HF_TOKEN_FILE", DEFAULT_FILE)).expanduser()
 
 
 def hf_token() -> tuple[str | None, str]:

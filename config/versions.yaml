@@ -1,4 +1,4 @@
-# Engine pins per vendor. A pin is usable only when `verified: true`, which `python -m onboard versions verify`
+# Engine pins per vendor. A pin is usable only when `verified: true`, which `python -m amo versions verify`
 # sets after checking the tag or wheel EXISTS in its registry (no pull). Evidence = where we saw this version work.
 # Paths in evidence are relative to the parent folder that holds the layer repos (/Users/subhash).
 #

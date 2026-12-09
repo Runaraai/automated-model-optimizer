@@ -1,9 +1,9 @@
-"""Verb modules. Every `onboard/verbs/<name>.py` that defines `register(subparsers)` is a verb.
+"""Verb modules. Every `amo/verbs/<name>.py` that defines `register(subparsers)` is a verb.
 
 How to add one (PART B adds intake, fit, support, kernels, balance, candidates, emit, status, state):
 
-    # onboard/verbs/fit.py
-    from onboard.verbs import out
+    # amo/verbs/fit.py
+    from amo.verbs import out
 
     def register(sub):
         p = sub.add_parser("fit", help="per-card memory fit and parallelism")

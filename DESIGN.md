@@ -37,7 +37,7 @@ instructions and the workflow all follow it. Change it first, then the code.
 automated-model_optimizer/
   DESIGN.md                 this contract
   README.md                 quickstart
-  onboard/                  Python package, CLI: python -m onboard <verb>
+  onboard/                  Python package, CLI: python -m amo <verb>
   config/
     versions.yaml           engine x vendor pins (image or wheel, verified flag, evidence)
     cards.yaml              card facts: vendor, memory GB, interconnect, arch
@@ -56,7 +56,7 @@ automated-model_optimizer/
   tests/                    run without GPUs or network
 ```
 
-## CLI verbs (python -m onboard ...)
+## CLI verbs (python -m amo ...)
 
 All verbs take `--batch <id>` and/or `--model <slug>` where relevant, write
 JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
@@ -199,3 +199,47 @@ never writes to Convex.
   environment on the host. Nothing secret is printed, logged or committed.
 - No pushes, no writes to the app, the buckets or other repos without an
   explicit human step.
+
+## Decisions made while building (2026-12-09)
+
+These come from the three build parts' proposals and override anything above
+that disagrees.
+
+1. **Stage additions.** `batch init <file>` creates the run dirs and state.
+   `support` has `--from-source` (offline registry grep of local engine
+   checkouts, recorded as unconfirmed) and `--host` (probe inside the pinned
+   env). Environment and host checks are a per-host step, not a per-model stage.
+2. **MoE balance is two steps.** `balance` (CPU) plans placements from the
+   profile; the gamma measurement runs after `launch`, because it needs a live
+   server. A model may be `balance: planned` until then.
+3. **State can go backwards.** The verifier may move a `done` stage to
+   `failed` or `pending` with a reason, and a stage can be redone.
+4. **One rented GPU job per model.** runara-bench destroys an instance when its
+   job ends, so a rented card is never a long-lived host: all GPU stages for one
+   model on one rented card run inside one runara-bench job.
+5. **Layer 1 sweep files** are JSON, one per unit: `kernels-sweep/<unit>.json`.
+6. **Bench layout and fields.** Results go to
+   `bench/<candidate>/<card>/m0/<engine>/<model>/<precision>/<workload>/<arm>/run.json`
+   (layer4-m0's run.json plus `host`, `session_id`, `gpu_memory_used_mib` and
+   per-level `unsupported` reasons). Quality writes `quality/<candidate>.json`
+   with `passed`.
+7. **hf.json** contains `repo`, `revision`, `config`, `files` and
+   `safetensors_total_bytes`.
+8. **New models need a layer2 checkpoint entry** before layer4-m0's own bench
+   accepts them; our ladder builds the server config itself but still imports
+   layer2 for the request corpus.
+9. **Gaps on the app side, reported by `emit`, never worked around:**
+   - the app's catalog loader rejects TRT-LLM options and accepts ATOM only for
+     Qwen3-30B-A3B BF16 on MI325X/MI350X/MI355X;
+   - `convex/lib/optimizerServing.ts` accepts only vLLM 0.29.0 and SGLang 0.5.20
+     and emits tensor parallelism only, so options on our pins (vLLM 0.34.0,
+     SGLang 0.5.23) need the app's tables extended before they can be served;
+   - knobs the app does not map (EPLB, SGLang `moe_backend` and
+     `fp8_gemm_backend`, chunked prefill) are listed per option.
+10. **TRT-LLM** cannot be driven by layer4-m0's Server yet; its arms are
+    recorded `unsupported` until our ladder launches `trtllm-serve` itself.
+11. **AMD** pins have no verified container image yet (`needs: find image` in
+    config/versions.yaml), so AMD candidates are rejected with that reason.
+12. **Names.** The repo is `automated-model_optimizer`; the package and
+    command are `amo` (`python -m amo ...`); env vars use the `AMO_` prefix;
+    the HF token lives at `~/.config/amo/hf_token` (0600).

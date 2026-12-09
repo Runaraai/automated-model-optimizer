@@ -4,11 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from onboard import balance as BAL
-from onboard import candidates as CAND
-from onboard import emit as EMIT
-from onboard import fit as F
-from onboard.profile import build_profile
+from amo import balance as BAL
+from amo import candidates as CAND
+from amo import emit as EMIT
+from amo import fit as F
+from amo.profile import build_profile
 from tests.harness import CONFIGS
 
 LAYER4 = Path("/Users/subhash/layer4-m0")

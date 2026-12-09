@@ -148,7 +148,7 @@ def cmd_rent(args) -> int:
     if not gpu_name:
         return fail(args, f"no Vast gpu_name known for {args.card}; pass --gpu-name (known: {VAST_GPU})")
     if args.execute:
-        return fail(args, "refused: live renting from runara-onboard is not enabled yet (another job holds the single "
+        return fail(args, "refused: live renting from automated-model_optimizer is not enabled yet (another job holds the single "
                           "runara-bench slot). Use runara-bench directly, or package the GPU stages as one runara-bench job.", rc=2)
     job = rent_job(args.card, args.hours, args.num_gpus, gpu_name, args.disk_gb, args.min_gpu_ram_gb)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:

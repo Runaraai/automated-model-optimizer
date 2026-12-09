@@ -1,6 +1,6 @@
-"""python -m onboard <verb> ...: dispatches to the verb modules in onboard/verbs/.
+"""python -m amo <verb> ...: dispatches to the verb modules in amo/verbs/.
 
-See onboard/verbs/__init__.py for how a verb registers itself.
+See amo/verbs/__init__.py for how a verb registers itself.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def discover() -> list[str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="onboard", description="Bulk model onboarding (see DESIGN.md)")
+    p = argparse.ArgumentParser(prog="amo", description="Bulk model onboarding (see DESIGN.md)")
     _global_flags(p, default_suppress=False)
     sub = p.add_subparsers(dest="verb", required=True)
     for name in discover():

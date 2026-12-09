@@ -1,6 +1,6 @@
-"""Small helpers PART B needs before PART A's onboard/paths.py exists on this branch.
+"""Small helpers PART B needs before PART A's amo/paths.py exists on this branch.
 
-When the parts merge, these should delegate to onboard.paths (same slug rule, same runs
+When the parts merge, these should delegate to amo.paths (same slug rule, same runs
 root). They are kept deliberately tiny so the merge is a one-line change per function.
 """
 from __future__ import annotations
@@ -18,12 +18,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def repo_root() -> Path:
-    """Delegates to onboard.paths (honours ONBOARD_ROOT)."""
+    """Delegates to amo.paths (honours AMO_ROOT)."""
     return _paths.repo_root()
 
 
 def runs_root() -> Path:
-    """Delegates to onboard.paths (honours ONBOARD_RUNS, then ONBOARD_ROOT)."""
+    """Delegates to amo.paths (honours AMO_RUNS, then AMO_ROOT)."""
     return _paths.runs_dir()
 
 

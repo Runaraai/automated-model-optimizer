@@ -6,9 +6,9 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from onboard import kernels as K
-from onboard import support as SUP
-from onboard.profile import build_profile
+from amo import kernels as K
+from amo import support as SUP
+from amo.profile import build_profile
 from tests.harness import CONFIGS
 
 LAYER1 = Path("/Users/subhash/layer1")
@@ -49,7 +49,7 @@ class ProbeTests(unittest.TestCase):
             self.assertTrue(any("missing.module" in e for e in rec["errors"]))
 
     def test_parse_unsupported_and_broken(self):
-        line = 'ONBOARD_SUPPORT_JSON ' + json.dumps({"engine": "vllm", "arch": "FancyForCausalLM", "quant_requested": "nvfp4",
+        line = 'AMO_SUPPORT_JSON ' + json.dumps({"engine": "vllm", "arch": "FancyForCausalLM", "quant_requested": "nvfp4",
                                                      "registry_names": ["A", "B"], "quant_names": ["fp8"], "errors": []})
         rec = SUP.parse_probe(line)
         self.assertFalse(rec["supported"])

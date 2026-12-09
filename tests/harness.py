@@ -8,14 +8,14 @@ import os
 import tempfile
 from pathlib import Path
 
-from onboard.verbs import analysis, batch, report, state
+from amo.verbs import analysis, batch, report, state
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONFIGS = FIXTURES / "configs"
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="onboard")
+    p = argparse.ArgumentParser(prog="amo")
     p.add_argument("--batch")
     p.add_argument("--model")
     p.add_argument("--execute", action="store_true")
@@ -39,13 +39,13 @@ class TempRuns:
 
     def __enter__(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.old = os.environ.get("ONBOARD_RUNS")
-        os.environ["ONBOARD_RUNS"] = self.tmp.name
+        self.old = os.environ.get("AMO_RUNS")
+        os.environ["AMO_RUNS"] = self.tmp.name
         return Path(self.tmp.name)
 
     def __exit__(self, *exc):
         if self.old is None:
-            os.environ.pop("ONBOARD_RUNS", None)
+            os.environ.pop("AMO_RUNS", None)
         else:
-            os.environ["ONBOARD_RUNS"] = self.old
+            os.environ["AMO_RUNS"] = self.old
         self.tmp.cleanup()

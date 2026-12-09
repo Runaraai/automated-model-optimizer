@@ -32,7 +32,7 @@ try:
     r["gpus"] = [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
 except Exception as e:
     r["torch_error"] = f"{type(e).__name__}: {e}"[:500]
-print("ONBOARD_SMOKE " + json.dumps(r))
+print("AMO_SMOKE " + json.dumps(r))
 """
 
 
@@ -99,6 +99,6 @@ def create_script(pin: dict[str, Any], host: Host) -> tuple[str, dict[str, Any]]
 
 def parse_smoke(stdout: str) -> dict[str, Any] | None:
     for ln in stdout.splitlines():
-        if ln.startswith("ONBOARD_SMOKE "):
-            return json.loads(ln[len("ONBOARD_SMOKE "):])
+        if ln.startswith("AMO_SMOKE "):
+            return json.loads(ln[len("AMO_SMOKE "):])
     return None

@@ -11,7 +11,7 @@ optionally load it, stop it, and report. Driven by a JSON spec file given as arg
      "while_up": [["lm_eval", "--model", "local-completions", ...]],  # commands run while the server is up (e.g. lm-eval)
      "gpu_query": "nvidia" | "amd" | null}
 
-Prints `ONBOARD_RESULT <json>` and finally `RUNARA_STATE=done` (or `failed`). Start-up phase times are seconds
+Prints `AMO_RESULT <json>` and finally `RUNARA_STATE=done` (or `failed`). Start-up phase times are seconds
 since Popen, taken from the server's own log lines (same idea as runara-bench B1: the exact wording changes between
 versions, so match broadly and keep the raw stamped lines). Full server log: <out_dir>/server.log.
 """
@@ -246,7 +246,7 @@ def main():
     log.close()
     res["ok"] = ok and all(s["nonempty"] for s in res["smoke"])
     json.dump(res, open(os.path.join(out_dir, "result.json"), "w"), indent=2)
-    print("ONBOARD_RESULT " + json.dumps(res))
+    print("AMO_RESULT " + json.dumps(res))
     print("RUNARA_STATE=" + ("done" if res["ok"] else "failed"))
 
 

@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: 'Adversarial reviewer for a runara-onboard model: traces every number to a run file, checks every refusal carries the engine''s text, finds forced or unmapped flags and unflagged cross-host comparisons, and sends a stage back with a reason. Use for the review stage of runara-onboard.'
+description: 'Adversarial reviewer for a automated-model_optimizer model: traces every number to a run file, checks every refusal carries the engine''s text, finds forced or unmapped flags and unflagged cross-host comparisons, and sends a stage back with a reason. Use for the review stage of automated-model_optimizer.'
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
@@ -27,8 +27,8 @@ Assume something is wrong until the files show it is not.
 
 ## Commands you may run
 
-- `python -m onboard status --batch <id>`
-- `python -m onboard state <slug> set <stage> <status> --reason "<why>"`
+- `python -m amo status --batch <id>`
+- `python -m amo state <slug> set <stage> <status> --reason "<why>"`
   (only `review` to done or failed, or an earlier stage to `failed`)
 - Read-only: reading files under `runs/`, `sha256sum` / `shasum -a 256` on
   them.
@@ -79,7 +79,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

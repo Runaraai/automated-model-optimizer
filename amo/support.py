@@ -77,7 +77,7 @@ for key in ("registry", "quant"):
             out[key + "_names"] = names(resolve(path)); out[key + "_source"] = path; break
         except Exception as e:
             out["errors"].append(key + " " + path + ": " + "".join(traceback.format_exception_only(type(e), e)).strip())
-print("ONBOARD_SUPPORT_JSON " + json.dumps(out))
+print("AMO_SUPPORT_JSON " + json.dumps(out))
 '''
 
 
@@ -91,7 +91,7 @@ def probe_command(engine: str, arch: str, quant: str | None) -> str:
     """Shell command to run on the host inside the engine env (python resolved by PART A's env)."""
     spec = {"engine": engine, "arch": arch, "quant_requested": quant, **ENGINE_PROBES[engine]}
     import shlex
-    return f"python3 - {shlex.quote(json.dumps(spec))} <<'ONBOARD_PY'\n{probe_script(engine)}\nONBOARD_PY\n"
+    return f"python3 - {shlex.quote(json.dumps(spec))} <<'AMO_PY'\n{probe_script(engine)}\nAMO_PY\n"
 
 
 QUANT_ALIASES = {
@@ -107,11 +107,11 @@ QUANT_ALIASES = {
 
 
 def parse_probe(stdout: str, stderr: str = "", rc: int = 0) -> dict:
-    line = next((l for l in stdout.splitlines() if l.startswith("ONBOARD_SUPPORT_JSON ")), None)
+    line = next((l for l in stdout.splitlines() if l.startswith("AMO_SUPPORT_JSON ")), None)
     if line is None:
         return {"supported": None, "method": "probe", "refusal": None,
                 "error": f"probe printed no result (rc={rc}): {(stderr or stdout)[-2000:]}"}
-    d = json.loads(line[len("ONBOARD_SUPPORT_JSON "):])
+    d = json.loads(line[len("AMO_SUPPORT_JSON "):])
     rec = {"engine": d["engine"], "engine_version": d.get("version"), "arch": d["arch"], "method": "probe",
            "registry_source": d.get("registry_source"), "errors": d.get("errors", [])}
     names = d.get("registry_names")

@@ -1,6 +1,6 @@
 ---
 name: moe-balancer
-description: For MoE models, measures expert-load imbalance (gamma = busiest rank / mean) and decides EPLB and the redundant-expert count only on evidence, with its memory cost, following Impala AI's Wide-EP method. Use for the balance stage of runara-onboard.
+description: For MoE models, measures expert-load imbalance (gamma = busiest rank / mean) and decides EPLB and the redundant-expert count only on evidence, with its memory cost, following Impala AI's Wide-EP method. Use for the balance stage of automated-model_optimizer.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: inherit
 ---
@@ -33,10 +33,10 @@ Plain-English summary: https://claude.ai/artifact/5AfG6DHqM2qdFWsvwayPxb.
 
 ## Commands you may run
 
-- `python -m onboard balance <slug>` (plan: which EP sizes, which workloads)
-- `python -m onboard balance <slug> --host <host>` (measure; execute mode)
-- `python -m onboard state <slug> set <stage> <status> --reason "<why>"`
-- `python -m onboard status --batch <id>`
+- `python -m amo balance <slug>` (plan: which EP sizes, which workloads)
+- `python -m amo balance <slug> --host <host>` (measure; execute mode)
+- `python -m amo state <slug> set <stage> <status> --reason "<why>"`
+- `python -m amo status --batch <id>`
 
 ## Checklist
 
@@ -85,7 +85,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m onboard state <slug> set <stage> <status> --reason "<why>"`.
+   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without

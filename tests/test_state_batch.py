@@ -6,8 +6,8 @@ from pathlib import Path
 
 import yaml
 
-from onboard import batch as B
-from onboard import state as S
+from amo import batch as B
+from amo import state as S
 from tests.harness import TempRuns, run
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "batches" / "example.yaml"
@@ -23,7 +23,7 @@ def _write_batch(tmp: Path, **over) -> Path:
 
 def _bump(args):
     runs, n = args
-    os.environ["ONBOARD_RUNS"] = runs
+    os.environ["AMO_RUNS"] = runs
     for i in range(n):
         S.set_stage("example-2026-12", "qwen3-8b", "resolve", "running" if i % 2 else "pending", by=f"p{os.getpid()}")
 

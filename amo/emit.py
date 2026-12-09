@@ -122,7 +122,7 @@ def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = 
                 if hf and hf.get("revision"):
                     o["repository"], o["revision"] = hf.get("repo"), hf["revision"]
                 if o["model"] != model_slug:
-                    o["notes"].append(f"model directory {o['model']!r} differs from onboard slug {model_slug!r}")
+                    o["notes"].append(f"model directory {o['model']!r} differs from amo slug {model_slug!r}")
                 errs = app_validate(o, tgt)
                 if errs:
                     refused.append({"candidate": cid, "card": o["card"], "engine": o["engine"], "arm": o["arm"],
