@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-DEFAULT_FILE = Path.home() / ".config" / "automated-model_optimizer" / "hf_token"
+DEFAULT_FILE = Path.home() / ".config" / "amo" / "hf_token"
 
 
 def token_file() -> Path:
