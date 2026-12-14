@@ -37,7 +37,7 @@ instructions and the workflow all follow it. Change it first, then the code.
 automated-model_optimizer/
   DESIGN.md                 this contract
   README.md                 quickstart
-  amo/                      Python package, CLI: python -m amo <verb>
+  amo/                      Python package, CLI: python3 -m amo <verb>
   config/
     versions.yaml           engine x vendor pins (image or wheel, verified flag, evidence)
     cards.yaml              card facts: vendor, memory GB, interconnect, arch
@@ -56,7 +56,7 @@ automated-model_optimizer/
   tests/                    run without GPUs or network
 ```
 
-## CLI verbs (python -m amo ...)
+## CLI verbs (python3 -m amo ...)
 
 All verbs take `--batch <id>` and/or `--model <slug>` where relevant, write
 JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
@@ -248,5 +248,5 @@ that disagrees.
 11. **AMD** pins have no verified container image yet (`needs: find image` in
     config/versions.yaml), so AMD candidates are rejected with that reason.
 12. **Names.** The repo is `automated-model_optimizer`; the package and
-    command are `amo` (`python -m amo ...`); env vars use the `AMO_` prefix;
+    command are `amo` (`python3 -m amo ...`); env vars use the `AMO_` prefix;
     the HF token lives at `~/.config/amo/hf_token` (0600).

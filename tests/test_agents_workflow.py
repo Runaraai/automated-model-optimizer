@@ -123,7 +123,7 @@ class AgentFiles(unittest.TestCase):
         self.assertIn("state", verbs)
         for role in EXPECTED_ROLES:
             text = (AGENTS / f"{role}.md").read_text()
-            for cmd in re.findall(r"python -m amo ([^`\n]*)", text):
+            for cmd in re.findall(r"python3 -m amo ([^`\n]*)", text):
                 tokens = [t for t in cmd.split() if not t.startswith(("<", "["))]
                 self.assertTrue(tokens, f"{role}: empty command")
                 verb = tokens[0]

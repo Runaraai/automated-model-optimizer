@@ -51,7 +51,7 @@ def choose_pin(engine: str, vendor: str, version: str | None = None, pins: list[
     if pin.get("in_scope") is False:
         raise PinError(f"{engine}/{vendor} {pin['version']} is listed for evidence only (in_scope: false)")
     if require_verified and not pin.get("verified"):
-        why = pin.get("needs") or "run `python -m amo versions verify`"
+        why = pin.get("needs") or "run `python3 -m amo versions verify`"
         raise PinError(f"{engine}/{vendor} {pin['version']} is not verified ({why}); refusing to use it")
     return pin
 

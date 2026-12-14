@@ -90,12 +90,12 @@ time, because they share the GPUs.
 ## Resuming a failed or stopped batch
 
 State lives in `runs/<batch>/<slug>/state.json` and changes only through
-`python -m amo state`. To resume, rerun the workflow with the same args.
+`python3 -m amo state`. To resume, rerun the workflow with the same args.
 Every agent runs `onboard status` first, skips stages that are already
 `done`, and reports models whose earlier stages are not done as blocked.
 
 To redo one stage, set it back to pending:
-`python -m amo state <slug> set <stage> pending --reason "redo: <why>"`.
+`python3 -m amo state <slug> set <stage> pending --reason "redo: <why>"`.
 This only works if the state machine allows it; see the open issue in the
 runbook.
 

@@ -10,13 +10,13 @@ Code starts in.
    DESIGN.md (models with precisions, cards, engines per vendor, workloads,
    budget, hosts). Each host is a name from `hosts/hosts.yaml`, or
    `rent:<card-id>` for a Vast rental through `../runara-bench`. If the CLI
-   has `batch init`, `python -m amo batch init <batch-id>` writes the file
+   has `batch init`, `python3 -m amo batch init <batch-id>` writes the file
    with defaults; otherwise copy the DESIGN.md example.
 2. **Check the hosts and pins** before anything spends money:
    ```
-   python -m amo hosts list
-   python -m amo hosts check <host>
-   python -m amo versions verify
+   python3 -m amo hosts list
+   python3 -m amo hosts check <host>
+   python3 -m amo versions verify
    ```
 3. **Ask Claude Code for a dry run:**
    > Run the onboard-batch workflow with `{"batch": "batches/<batch-id>.yaml"}`.
@@ -27,7 +27,7 @@ Code starts in.
    > Run the onboard-batch workflow with `{"batch": "batches/<batch-id>.yaml", "execute": true}`.
 5. **Check the result:**
    ```
-   python -m amo status --batch <batch-id>
+   python3 -m amo status --batch <batch-id>
    ```
    Then work through the human actions in the report: seed the catalog on
    dev, run the missing Layer 1 sweeps, and look at anything the verifier sent
@@ -46,7 +46,7 @@ Optional args:
    **path** to the key, workdir, HF cache path, docker yes or no, and owner.
    Use `owner: user` for machines you run yourself: agents only use those
    when a batch names them.
-2. Run `python -m amo hosts check <name>`. It must report the expected GPU
+2. Run `python3 -m amo hosts check <name>`. It must report the expected GPU
    model, memory per GPU and count before a batch uses the host.
 3. Never put a private key, token or password in the file.
 
@@ -55,9 +55,9 @@ Optional args:
 1. Add the pin to `config/versions.yaml` under the engine and vendor: image
    tag or wheel version, plus the evidence it works (a measured run, a release
    note).
-2. Run `python -m amo versions verify`. A pin is usable only once it shows
+2. Run `python3 -m amo versions verify`. A pin is usable only once it shows
    `verified: true`. Untagged or `latest` images are not allowed.
-3. On a host, run `python -m amo env create <engine> --vendor <vendor>
+3. On a host, run `python3 -m amo env create <engine> --vendor <vendor>
    --host <host> --execute` and check the reported version matches the pin.
 4. If the app should launch it, the app's `convex/lib/optimizerServing.ts`
    must map the engine and its flags. Emitted options use only mapped flags.

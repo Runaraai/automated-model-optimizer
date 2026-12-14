@@ -8,7 +8,7 @@ These rules come from DESIGN.md. They apply to every role.
    the engine or an out-of-memory is a result: record it with the engine's
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
-   `python -m amo state <slug> set <stage> <status> --reason "<why>"`.
+   `python3 -m amo state <slug> set <stage> <status> --reason "<why>"`.
    Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without
@@ -17,8 +17,8 @@ These rules come from DESIGN.md. They apply to every role.
 4. **Hosts.** Vast GPUs only through `../runara-bench`, label `claude-bench`,
    inside its caps ($300 total ledger spend, account credit never below
    $200, one instance at a time unless the runner allows more). Rent a card
-   for GPU stages only with `python -m amo hosts hold` when the prompt says to,
-   and release it only with `python -m amo hosts release` when the prompt says
+   for GPU stages only with `python3 -m amo hosts hold` when the prompt says to,
+   and release it only with `python3 -m amo hosts release` when the prompt says
    to; never touch /root/STOP or another session's instance. Hosts marked
    `owner: user` in `hosts/hosts.yaml` are used only when the batch file names
    them. Never stop, restart or clean a host you were not assigned.

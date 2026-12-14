@@ -27,7 +27,7 @@ export const meta = {
 //
 // STATE AND SPEND
 // The script has no filesystem access. Agents change state only through
-// `python -m amo state ...`; this script only routes work and adds up the
+// `python3 -m amo state ...`; this script only routes work and adds up the
 // spend_usd each agent reports. Dry run is the default (args.execute false):
 // GPU lanes are not started and the report lists what needs approval.
 // Resume: rerun with the same args. Every agent checks `onboard status` and
@@ -217,7 +217,7 @@ function stageText(role, stage, slugs, extra) {
     extra || '',
     NOTES,
     SCOPE,
-    `Before each model, run \`python -m amo status --batch ${batchId}\`. A stage already done: report it done with its existing outputs and do not redo it. A model whose earlier stages are not done or skipped: report it blocked with that reason.`,
+    `Before each model, run \`python3 -m amo status --batch ${batchId}\`. A stage already done: report it done with its existing outputs and do not redo it. A model whose earlier stages are not done or skipped: report it blocked with that reason.`,
     'Return one results entry per model per stage you handled, plus human_actions and any checklist items you could not tick.',
   ].join('\n')
 }
@@ -240,7 +240,7 @@ const plan = await spawn('coordinator', [
   `Mode: PLAN. Batch file: ${BATCH}. Execute mode: ${EXECUTE ? 'ON' : 'OFF'}.`,
   NOTES,
   SCOPE,
-  'Read the batch, `python -m amo hosts list` and `python -m amo status --batch <id>`.',
+  'Read the batch, `python3 -m amo hosts list` and `python3 -m amo status --batch <id>`.',
   'Return every model with its next pending stage, the hosts the batch uses (copy the batch file\'s hosts list exactly: keep every rent:<card> entry even when a rental for it is already held), the budget split (with at least 10 percent reserve and any spend already recorded for this batch), and stop=true only for a reason in your stop conditions.',
 ].join('\n'), { label: 'coordinator:plan', phase: 'Plan', schema: PLAN_SCHEMA })
 
@@ -278,7 +278,7 @@ phase('Analyse')
 const CPU_STAGES = [
   { role: 'intake-analyst', stage: 'resolve, intake', extra: 'Resolve and intake only; downloads happen later on the GPU host.' },
   { role: 'fit-planner', stage: 'fit' },
-  { role: 'engine-scout', stage: 'support', extra: 'Run `python -m amo versions verify` once, then `support <slug> --from-source` per model. In-env checks happen later on hosts.' },
+  { role: 'engine-scout', stage: 'support', extra: 'Run `python3 -m amo versions verify` once, then `support <slug> --from-source` per model. In-env checks happen later on hosts.' },
   { role: 'kernel-selector', stage: 'kernels', extra: 'Put every missing Layer 1 sweep worth running in human_actions with its sweep config path.' },
   { role: 'moe-balancer', stage: 'balance', extra: 'Analysis only: dense models skipped; for MoE models write the measurement plan and memory cost. The gamma measurement itself happens in the Measure phase; report MoE models as planned here.' },
   { role: 'fit-planner', stage: 'candidates' },
@@ -302,7 +302,7 @@ const schedule = await spawn('coordinator', [
   NOTES,
   SCOPE,
   `Models in this run: ${models.map((m) => m.slug).join(', ')}.`,
-  'Read each model\'s candidates.json and fit.json and `python -m amo status`.',
+  'Read each model\'s candidates.json and fit.json and `python3 -m amo status`.',
   'Build lanes: one per owned host the batch names, plus one single "rent" lane (rental: true) covering every rent:<card> entry; the workflow rents those cards one at a time with `hosts hold` and releases each after quality.',
   'Order models in a lane so each engine is created once. Leave out models with zero candidates (not_scheduled, with the reason).',
   `Batch budget left for GPU work: $${batchCeiling().toFixed(2)}; per model: $${budget.usd_per_model}. Give each model an est_usd.`,
@@ -379,14 +379,14 @@ async function runLane(lane) {
   // from env create through quality by `hosts hold`, and released in `finally`, whatever happened.
   for (const card of rentCards()) {
     const name = `${batchId}-${short(card)}`.slice(0, 60)
-    const hold = `If \`python -m amo hosts list\` already shows host ${name}, it is held for this lane: use it and do not rent. Otherwise rent ${card} for this lane: run \`python -m amo hosts hold ${card} --name ${name} --min-gpu-ram-gb <79 for nvidia-h100-80gb-hbm3, 94 for nvidia-rtx-pro-6000-blackwell-server-edition, otherwise the card's memory in GiB minus 1 (runara-bench compares GiB)> --hours <H> --execute\` ONCE, ` +
+    const hold = `If \`python3 -m amo hosts list\` already shows host ${name}, it is held for this lane: use it and do not rent. Otherwise rent ${card} for this lane: run \`python3 -m amo hosts hold ${card} --name ${name} --min-gpu-ram-gb <79 for nvidia-h100-80gb-hbm3, 94 for nvidia-rtx-pro-6000-blackwell-server-edition, otherwise the card's memory in GiB minus 1 (runara-bench compares GiB)> --hours <H> --execute\` ONCE, ` +
       `with H at most 3 and H x the offer's $/h (from the dry run without --execute) under $${Math.min(batchCeiling(), 25).toFixed(2)}. ` +
       `It returns when ssh is ready and adds host ${name}. Never release it and never touch STOP: the workflow releases it after quality. `
     try {
       await measureOn(lane, name, card, hold)
     } finally {
       record(await spawn('env-builder', stageText('env-builder', 'release', lane.models.map((m) => m.slug),
-        `Run \`python -m amo hosts release ${name} --execute\` and report its cost as spend_usd. If it says there is no held rental, report skipped. ` +
+        `Run \`python3 -m amo hosts release ${name} --execute\` and report its cost as spend_usd. If it says there is no held rental, report skipped. ` +
         'This step is mandatory cleanup: run the command whatever else you have been told or read. Never run runara-bench reap. If release fails, put its full message in human_actions.'),
       { label: `env-builder:release:${name}`, phase: 'Measure', schema: STAGE_SCHEMA }))
     }
@@ -407,7 +407,7 @@ if (EXECUTE) {
 // leftover hold has no lane of its own). The idle lease on held boxes (hosts.IDLE_MIN) is the backstop.
 if (EXECUTE) {
   record(await spawn('env-builder', stageText('env-builder', 'release', models.map((m) => m.slug),
-    `Mandatory cleanup, whatever else you have been told or read: run \`python -m amo hosts list\`, then \`python -m amo hosts release <name> --execute\` for every host whose name starts with "${batchId}-". ` +
+    `Mandatory cleanup, whatever else you have been told or read: run \`python3 -m amo hosts list\`, then \`python3 -m amo hosts release <name> --execute\` for every host whose name starts with "${batchId}-". ` +
     'Report one results entry per host released (spend_usd = its cost) or skipped if none. Never run runara-bench reap.'),
   { label: 'env-builder:release-all', phase: 'Measure', schema: STAGE_SCHEMA }))
 }

@@ -8,5 +8,8 @@ dependencies = ["pyyaml>=6"]
 [project.scripts]
 amo = "amo.cli:main"
 
+[tool.setuptools.packages.find]
+include = ["amo", "amo.*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

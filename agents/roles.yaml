@@ -5,7 +5,7 @@
 #
 # Supported keys used here: name, description, tools, model. Tools are least
 # privilege per role. No role gets Edit or Write: agents change state only
-# through `python -m amo state ...` and produce results only through CLI
+# through `python3 -m amo state ...` and produce results only through CLI
 # verbs, never by hand-editing files.
 
 coordinator:

@@ -1,7 +1,7 @@
 """Per-model state machine (DESIGN.md "Per-model state machine").
 
 `state.json` is the only record of where a model is. Agents change it through
-`python -m amo state <slug> set <stage> <status>`, never by editing the file.
+`python3 -m amo state <slug> set <stage> <status>`, never by editing the file.
 Writes take an exclusive lock on a sibling `state.json.lock` and replace the file
 atomically, so two agents updating the same model cannot interleave.
 """

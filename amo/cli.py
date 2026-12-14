@@ -1,4 +1,4 @@
-"""python -m amo <verb> ...: dispatches to the verb modules in amo/verbs/.
+"""python3 -m amo <verb> ...: dispatches to the verb modules in amo/verbs/.
 
 See amo/verbs/__init__.py for how a verb registers itself.
 """
