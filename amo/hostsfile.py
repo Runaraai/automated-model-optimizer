@@ -12,6 +12,10 @@ runs on such a host unless the caller passes an explicit override flag: those
 boxes are never touched without asking.
 
 The pseudo-host `local` (this machine) always exists and needs no entry.
+
+Rentals held open by `hosts hold` live in runs/_rentals/hosts.yaml (written and
+removed by hold/release, never by hand) and are merged in when the default
+hosts file is loaded.
 """
 from __future__ import annotations
 
@@ -66,19 +70,29 @@ def local_host() -> Host:
 
 
 def load(path: Path | None = None) -> dict[str, Host]:
-    """All hosts by name, plus `local`. A missing hosts.yaml is not an error (only `local` exists)."""
-    path = path or paths.hosts_file()
+    """All hosts by name, plus `local`. A missing hosts.yaml is not an error (only `local` exists).
+    With no explicit path, rentals held by `hosts hold` (runs/_rentals/hosts.yaml) are merged in."""
     hosts: dict[str, Host] = {LOCAL: local_host()}
-    if not Path(path).exists():
-        return hosts
-    data = yaml.safe_load(Path(path).read_text()) or {}
-    entries = data.get("hosts", data if isinstance(data, list) else [])
-    for e in entries:
-        h = from_dict(e)
-        if h.name in hosts:
-            raise ValueError(f"duplicate host name {h.name!r} in {path}")
-        hosts[h.name] = h
+    files = [Path(path)] if path else [paths.hosts_file(), paths.rentals_hosts_file()]
+    for f in files:
+        for e in read_entries(f):
+            h = from_dict(e)
+            if h.name in hosts:
+                raise ValueError(f"duplicate host name {h.name!r} in {f}")
+            hosts[h.name] = h
     return hosts
+
+
+def read_entries(path: Path) -> list[dict[str, Any]]:
+    if not Path(path).exists():
+        return []
+    data = yaml.safe_load(Path(path).read_text()) or {}
+    return list(data.get("hosts", data if isinstance(data, list) else []))
+
+
+def write_entries(path: Path, entries: list[dict[str, Any]], header: str = "") -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(header + yaml.safe_dump({"hosts": entries}, sort_keys=False))
 
 
 def from_dict(e: dict[str, Any]) -> Host:

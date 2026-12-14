@@ -19,13 +19,59 @@ pins:
     verified: true
     verified_image: vllm/vllm-openai:v0.34.0
     verify_detail: 'docker hub vllm/vllm-openai:v0.34.0: exists'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (nvidia-h100-80gb-hbm3, nvidia-b200, rtx-pro-6000, a100: vllm 0.34.0)
       - layer1/configs/machine/reference_stack.json (stack vllm034: torch 2.14.0, flashinfer 0.7.3, CUDA 13.0)
       - runara-bench/results/b1-startup-20261209-measured/SUMMARY.md (vastai/vllm:v0.34.0-cuda-13.0 served Qwen3-30B-A3B on 1xH100)
     notes: The untagged vastai/vllm (no :latest) cost three failed rentals on 2026-12-09; never use an image without a tag.
       vllm/vllm-openai is the upstream image; the vastai image is a template that also runs demo services (stop them first).
+
+  - engine: vllm
+    vendor: nvidia
+    version: 0.35.0
+    default: false
+    install:
+      kind: image
+      image: vllm/vllm-openai:v0.35.0
+      alternates: []
+      wheel: vllm==0.35.0
+    verified: true
+    verified_image: vllm/vllm-openai:v0.35.0
+    verify_detail: 'docker hub vllm/vllm-openai:v0.35.0: exists'
+    evidence: []
+    notes: Released 2026-12-09; added for RUN-100 ("latest engines"). Not the default until it has served a model here.
+
+  - engine: vllm
+    vendor: nvidia
+    version: 0.35.0rc1.dev795+g479741e5b
+    default: false
+    install:
+      kind: uv
+      wheel: vllm==0.35.0rc1.dev795+g479741e5b
+      extra_index_url: https://wheels.vllm.ai/nightly
+    verified: true
+    verify_detail: 'wheels.vllm.ai/nightly: vllm-0.35.0rc1.dev795+g479741e5b x86_64 wheel exists (checked 2026-12-11); main @ 479741e5b4 (2026-12-11T02:53Z)'
+    checked_at: '2026-12-11T03:50:00Z'
+    evidence:
+      - installed on run101-2xrtx 2026-12-11 with torch 2.14.0+cu130; registry has Qwen4MoeForConditionalGeneration
+    notes: "NIGHTLY, for Qwen4-35B-A3B only (RUN-101). No release has Qwen4 MoE yet (added on main in 937ab3837e, PR 71659;
+      vLLM's recipe says >= 0.36.0). The wheel on the cu130 nightly index is stale (0.34.0rc1); this one comes from the default nightly index."
+
+  - engine: sglang
+    vendor: nvidia
+    version: 0.5.6.post3.dev17007+g9f2ac72f7
+    default: false
+    install:
+      kind: uv
+      wheel: sglang[all] @ git+https://github.com/sgl-project/sglang.git@9f2ac72f7#subdirectory=python
+    verified: true
+    verify_detail: 'built from sgl-project/sglang main @ 9f2ac72f7 with SGLANG_BUILD_RUST_EXTS=none, torch cu130 (2026-12-11)'
+    checked_at: '2026-12-11T03:55:00Z'
+    evidence:
+      - installed on run101-2xrtx 2026-12-11
+    notes: "MAIN BRANCH, for Qwen4-35B-A3B only (RUN-101); the qwen4_moe alias is PR 55674 (2026-12-07), in no release.
+      Built without the Rust extensions (no cargo on the box)."
 
   - engine: sglang
     vendor: nvidia
@@ -39,7 +85,7 @@ pins:
     verified: true
     verified_image: lmsysorg/sglang:v0.5.23-cu130
     verify_detail: 'docker hub lmsysorg/sglang:v0.5.23-cu130: exists'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (nvidia-h100-80gb-hbm3, nvidia-b200, rtx-pro-6000, a100: sglang 0.5.23)
       - app-runara-ai/convex/lib/optimizerArtifacts.ts (image reference)
@@ -58,10 +104,26 @@ pins:
     verified: true
     verified_image: vastai/sglang:v1.0.0-cuda-13.0
     verify_detail: 'docker hub vastai/sglang:v1.0.0-cuda-13.0: exists'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - runara-bench/jobs/make_g.py (SGL_IMG) and runara-bench/results/g1-sglang-h100-20261209-195545/job.log (engine sglang 1.0.0 on 1xH100)
     notes: Seen working in the G1 benchmark only; not in the app catalog yet.
+
+  - engine: trtllm
+    vendor: nvidia
+    version: 1.3.0
+    default: false
+    install:
+      kind: image
+      image: nvcr.io/nvidia/tensorrt-llm/release:1.3.0
+      alternates: []
+    verified: true
+    verified_image: nvcr.io/nvidia/tensorrt-llm/release:1.3.0
+    verify_detail: 'nvcr.io nvidia/tensorrt-llm/release:1.3.0: exists'
+    evidence: []
+    notes: TRT-LLM 1.3.0 needs torch 2.14.0a0 (NGC build), which is not on PyPI, so a uv venv cannot install it
+      (1.3.0rc16 failed the same way on rent-rtx-65008617). Rent the box WITH this image and adopt its Python
+      (`env create trtllm --version 1.3.0 --adopt <venv with system site-packages>`).
 
   - engine: trtllm
     vendor: nvidia
@@ -77,7 +139,7 @@ pins:
     verified: true
     verified_image: nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc16
     verify_detail: 'nvcr.io nvidia/tensorrt-llm/release:1.3.0rc16: exists'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - layer1/configs/machine/reference_stack.json (stack trtllm: tensorrt-llm 1.3.0rc16, torch 2.11.0a0 nv26.2, CUDA 13.1)
     notes: A release candidate, chosen deliberately for Blackwell (see reference_stack.json). Layer 1 kernels only so far;
@@ -96,7 +158,7 @@ pins:
     needs: find image
     verified: false
     verify_detail: no image recorded (find image)
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (amd-mi325x/mi350x/mi355x: vllm 0.31.0+rocm723)
       - layer4-m0/results/amd-mi325x-accepted/m0/vllm/*/run.json (versions: torch 2.13.0+git733fca1, triton 3.8.0+git669b31ac, amd-aiter 0.1.23)
@@ -115,7 +177,7 @@ pins:
     needs: find image
     verified: false
     verify_detail: no image recorded (find image)
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (amd-mi3xx: sglang 0.5.20)
       - layer4-m0/results/amd-mi325x-accepted/m0/sglang/qwen3-30b-a3b/bf16/chat/capped/run.json (torch 2.14.1+rocm7.2, triton 3.7.0+amd.rocm7.2.0)
@@ -137,7 +199,7 @@ pins:
     needs: find image
     verified: false
     verify_detail: no image recorded (find image)
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (amd-mi3xx: atom 0.1.8.dev77+gdf86c4829)
       - layer4-m0/results/amd-mi325x-accepted/SUMMARY.md (ATOM df86c4829, AITER 8779c309a)
@@ -153,7 +215,7 @@ pins:
     install: {kind: uv, image: null, alternates: [], wheel: null}
     verified: false
     verify_detail: 'in_scope: false (listed for evidence; not checked)'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (google-tpu-v6e: vllm_tpu 0.32.0)
       - layer4-m0/results/google-tpu-v6e/m0/vllm_tpu/
@@ -167,7 +229,7 @@ pins:
     install: {kind: uv, image: null, alternates: [], wheel: null}
     verified: false
     verify_detail: 'in_scope: false (listed for evidence; not checked)'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (google-tpu-v6e: sgl_jax)
     notes: needs libtpu in its env, --page-size 128.
@@ -180,7 +242,7 @@ pins:
     install: {kind: image, image: null, alternates: [], wheel: null}
     verified: false
     verify_detail: 'in_scope: false (listed for evidence; not checked)'
-    checked_at: '2026-12-09T23:02:30Z'
+    checked_at: '2026-12-11T02:52:32Z'
     evidence:
       - app-runara-ai/data/optimizer/m0-multivendor-catalog.json (aws-neuron-trn2: vllm_neuron 0.24.0.1.1.0+20f8a32)
       - layer4-m0/results/aws-neuron-trn2/m0/vllm_neuron/

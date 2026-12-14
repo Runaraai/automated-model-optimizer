@@ -108,6 +108,19 @@ class CmdServer:
         return False
 
 
+SHAPE_RE = re.compile(r"^isl(\d+)-osl(\d+)$")
+
+
+def shape_spec(name):
+    """`isl<N>-osl<M>`: fixed N-token prompts (no reuse) and exactly M output tokens (the client sends ignore_eos)."""
+    m = SHAPE_RE.match(name)
+    if not m:
+        return None
+    return workloads.WorkloadSpec(name=name, traffic="closed", input_tokens=int(m.group(1)),
+                                  output_tokens=int(m.group(2)), length_jitter=0.0,
+                                  notes=["fixed input/output shape from amo bench (RUN-100 style ISL/OSL)"])
+
+
 def versions(engine):
     mod = {"vllm": "vllm", "sglang": "sglang", "atom": "atom", "trtllm": "tensorrt_llm"}.get(engine, engine)
     v = {}
@@ -129,14 +142,14 @@ def main():
     cfg = ServerConfig(**srv)
     cfg.label = spec["arm"]
     port = int(spec.get("port", 8731))
-    tok = AutoTokenizer.from_pretrained(cfg.model, trust_remote_code=True)
+    tok = AutoTokenizer.from_pretrained(spec.get("tokenizer") or cfg.model, trust_remote_code=True)
     corpus_path = spec.get("corpus") or str(pathlib.Path(__import__("layer2").__file__).resolve().parent.parent
                                             / "corpora/wikitext-2-raw.train.slice.txt")
     corpus = workloads.load_corpus_ids(tok, corpus_path)
     root = pathlib.Path(spec["out_root"]) / spec["engine"] / spec["model_key"] / spec["precision"]
     all_ok = True
     for wname in spec["workloads"]:
-        base = workloads.PRESETS[wname]
+        base = shape_spec(wname) or workloads.PRESETS[wname]
         wspec = replace(base, traffic="closed", seed=0)
         out = root / wname / spec["arm"]
         out.mkdir(parents=True, exist_ok=True)
@@ -161,9 +174,10 @@ def main():
                 record["gpu_used_mib_after_warmup"] = gpu_used_mib(spec.get("gpu_query"))
                 best_rps = 0.0
                 for i, c in enumerate(spec["ladder"]):
-                    if kv is not None and c * per_req > kv:
-                        record["ladder"].append({"concurrency": c, "status": "unsupported",
-                                                 "reason": f"KV capacity {kv} tokens < {c} x ~{per_req} tokens per request"})
+                    over_kv = kv is not None and c * per_req > kv
+                    kv_note = f"KV capacity {kv} tokens < {c} x ~{per_req} tokens per request"
+                    if over_kv and not spec.get("measure_over_kv"):
+                        record["ladder"].append({"concurrency": c, "status": "unsupported", "reason": kv_note})
                         continue
                     n = max(int(spec.get("min_requests", 200)), int(spec.get("per_concurrency", 10)) * c)
                     reqs = workloads.build(replace(wspec, seed=1000 * (i + 1)), corpus, n)
@@ -176,6 +190,10 @@ def main():
                     (d / "metrics.json").write_text(json.dumps(m, indent=1))
                     entry = {"concurrency": c, "status": "measured" if m.get("requests_ok") else "failed",
                              "requests": n, **summary(m), "gpu_used_mib": gpu_used_mib(spec.get("gpu_query"))}
+                    if over_kv:
+                        # the engine queued what did not fit: this level measures the server at its KV limit
+                        entry["kv_limited"] = kv_note + "; the engine queues the rest, so fewer run at once"
+                        m["kv_limited"] = entry["kv_limited"]
                     record["ladder"].append(entry)
                     record["loads"].append(m)
                     best_rps = max(best_rps, m.get("request_per_s") or 0.0)

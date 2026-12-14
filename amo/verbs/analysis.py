@@ -21,7 +21,7 @@ from .. import kernels as K
 from .. import support as SUP
 from ..batch import batch_record, model_entry
 from ..cards import vendor_of
-from ..profile import build_profile
+from ..profile import attach_tensors, build_profile, tensor_patterns
 from ._common import add_slug, batch_of, need, report, run_dir, slug_of
 
 
@@ -30,6 +30,9 @@ def register(sub) -> None:
     add_slug(p)
     p.add_argument("--config", help="local config.json (default: from hf.json)")
     p.add_argument("--index", help="local model.safetensors.index.json for the size cross-check")
+    p.add_argument("--tensors", action="store_true",
+                   help="read every safetensors header at the pinned revision (HTTP range requests, no weights) and "
+                        "count exact params/bytes per group into tensors.json; reused by later intakes")
     p.set_defaults(func=run_intake)
 
     p = sub.add_parser("fit", help="memory fit, GPU count, parallelism and context per card")
@@ -88,12 +91,40 @@ def run_intake(args) -> int:
     if args.index:
         total = (json.loads(Path(args.index).read_text()).get("metadata") or {}).get("total_size", total)
     prof = build_profile(cfg, safetensors_total_bytes=total, repo=hf.get("repo"))
+    tens = _tensors(args, d, hf)
+    if tens:
+        attach_tensors(prof, tens["patterns"], f"{tens['repo']}@{tens['revision']}, {tens['shards']} shard headers")
     prof["checkpoints"] = checkpoints_from(d, prof, hf, total)
     write_json(d / "profile.json", prof)
     pr = prof.get("params") or {}
-    return report(args, f"{slug_of(args)}: {prof['architecture']} {prof['attention'].get('kind')} "
-                        f"{'MoE' if prof.get('is_moe') else 'dense'} total {pr.get('total', 0) / 1e9:.2f}B "
-                        f"active {pr.get('active', 0) / 1e9:.2f}B class_known={prof['class_known']}", prof)
+    line = (f"{slug_of(args)}: {prof['architecture']} {prof['attention'].get('kind')} "
+            f"{'MoE' if prof.get('is_moe') else 'dense'} total {pr.get('total', 0) / 1e9:.2f}B "
+            f"active {pr.get('active', 0) / 1e9:.2f}B class_known={prof['class_known']}")
+    ck = pr.get("checkpoint")
+    if ck:
+        line += (f"\n  safetensors headers: text {ck['total'] / 1e9:.2f}B active {ck['active'] / 1e9:.2f}B "
+                 f"mtp {ck['mtp'] / 1e9:.2f}B vision {ck['vision'] / 1e9:.2f}B")
+    return report(args, line, prof)
+
+
+def _tensors(args, d: Path, hf: dict) -> dict | None:
+    """tensors.json (collapsed safetensors headers) for the pinned revision: reuse it, or fetch with --tensors."""
+    f = d / "tensors.json"
+    have = read_json(f)
+    if have and have.get("revision") == hf.get("revision") and have.get("repo") == hf.get("repo"):
+        return have
+    if not getattr(args, "tensors", False):
+        return None
+    shards = sorted({str(x.get("name") or x.get("path")) for x in (hf.get("files") or [])
+                     if str(x.get("name") or x.get("path") or "").endswith(".safetensors")})
+    if not (hf.get("repo") and hf.get("revision") and shards):
+        raise SystemExit(f"--tensors needs repo, revision and the safetensors file list in {d / 'hf.json'}")
+    from .. import hf_api
+    headers = hf_api.safetensors_headers(hf["repo"], hf["revision"], shards)
+    doc = {"repo": hf["repo"], "revision": hf["revision"], "shards": len(shards), "tensors": len(headers),
+           "patterns": tensor_patterns(headers)}
+    write_json(f, doc)
+    return doc
 
 
 def _hf_bytes(rec: dict) -> int | None:

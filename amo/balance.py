@@ -100,7 +100,8 @@ def memory_cost_bytes(profile: dict, precision: str, redundant: int, gpus: int) 
     """R x MoE layers x bytes per expert / GPUs (Impala AI's estimate)."""
     from .fit import BYTES_PER_PARAM
     moe = profile["moe"]
-    expert_params = 3 * profile["hidden_size"] * moe["moe_intermediate_size"]
+    expert_params = (moe.get("ffn_matrices") or 3) * (moe.get("expert_input_size") or profile["hidden_size"]) \
+        * moe["moe_intermediate_size"]
     return int(redundant * moe["moe_layers"] * expert_params * BYTES_PER_PARAM[precision] / gpus)
 
 

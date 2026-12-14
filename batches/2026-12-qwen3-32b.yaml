@@ -16,9 +16,9 @@ engines:
   nvidia: [vllm, sglang, trtllm]
 workloads: [chat, rag]
 budget:
-  usd_total: 60
-  usd_per_model: 60
-  gpu_hours_per_model: 14
+  usd_total: 200
+  usd_per_model: 200
+  gpu_hours_per_model: 30
 hosts:
   - rent:nvidia-h100-80gb-hbm3
   - rent:nvidia-rtx-pro-6000-blackwell-server-edition

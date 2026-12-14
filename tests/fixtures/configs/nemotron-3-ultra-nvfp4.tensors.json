@@ -1,0 +1,464 @@
+{
+ "repo": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4",
+ "revision": "02462641f13d3af838b904f48195b9bb8a1e4ebc",
+ "shards": 113,
+ "tensors": 198887,
+ "patterns": {
+  "backbone.embeddings.weight": {
+   "count": 1,
+   "elements": 1073741824,
+   "bytes": 2147483648,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.A_log": {
+   "count": 48,
+   "elements": 12288,
+   "bytes": 24576,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.D": {
+   "count": 48,
+   "elements": 12288,
+   "bytes": 24576,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.conv1d.bias": {
+   "count": 48,
+   "elements": 884736,
+   "bytes": 1769472,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.conv1d.weight": {
+   "count": 48,
+   "elements": 3538944,
+   "bytes": 7077888,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.dt_bias": {
+   "count": 48,
+   "elements": 12288,
+   "bytes": 24576,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.down_proj.input_scale": {
+   "count": 24576,
+   "elements": 24576,
+   "bytes": 98304,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.down_proj.weight": {
+   "count": 24576,
+   "elements": 128849018880,
+   "bytes": 128849018880,
+   "dtypes": [
+    "U8"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.down_proj.weight_scale": {
+   "count": 24576,
+   "elements": 16106127360,
+   "bytes": 16106127360,
+   "dtypes": [
+    "F8_E4M3"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.down_proj.weight_scale_2": {
+   "count": 24576,
+   "elements": 24576,
+   "bytes": 98304,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.up_proj.input_scale": {
+   "count": 24576,
+   "elements": 24576,
+   "bytes": 98304,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.up_proj.weight": {
+   "count": 24576,
+   "elements": 128849018880,
+   "bytes": 128849018880,
+   "dtypes": [
+    "U8"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.up_proj.weight_scale": {
+   "count": 24576,
+   "elements": 16106127360,
+   "bytes": 16106127360,
+   "dtypes": [
+    "F8_E4M3"
+   ]
+  },
+  "backbone.layers.N.mixer.experts.N.up_proj.weight_scale_2": {
+   "count": 24576,
+   "elements": 24576,
+   "bytes": 98304,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.fc1_latent_proj.weight": {
+   "count": 48,
+   "elements": 805306368,
+   "bytes": 1610612736,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.fc2_latent_proj.weight": {
+   "count": 48,
+   "elements": 805306368,
+   "bytes": 1610612736,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.gate.e_score_correction_bias": {
+   "count": 48,
+   "elements": 24576,
+   "bytes": 98304,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.gate.weight": {
+   "count": 48,
+   "elements": 201326592,
+   "bytes": 805306368,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.in_proj.input_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.in_proj.weight": {
+   "count": 48,
+   "elements": 13790871552,
+   "bytes": 13790871552,
+   "dtypes": [
+    "F8_E4M3"
+   ]
+  },
+  "backbone.layers.N.mixer.in_proj.weight_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.k_proj.k_scale": {
+   "count": 12,
+   "elements": 12,
+   "bytes": 48,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.k_proj.weight": {
+   "count": 12,
+   "elements": 25165824,
+   "bytes": 50331648,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.norm.weight": {
+   "count": 48,
+   "elements": 786432,
+   "bytes": 1572864,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.o_proj.weight": {
+   "count": 12,
+   "elements": 805306368,
+   "bytes": 1610612736,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.out_proj.input_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.out_proj.weight": {
+   "count": 48,
+   "elements": 6442450944,
+   "bytes": 6442450944,
+   "dtypes": [
+    "F8_E4M3"
+   ]
+  },
+  "backbone.layers.N.mixer.out_proj.weight_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.q_proj.weight": {
+   "count": 12,
+   "elements": 805306368,
+   "bytes": 1610612736,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.mixer.shared_experts.down_proj.input_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.shared_experts.down_proj.weight": {
+   "count": 48,
+   "elements": 4026531840,
+   "bytes": 4026531840,
+   "dtypes": [
+    "F8_E4M3"
+   ]
+  },
+  "backbone.layers.N.mixer.shared_experts.down_proj.weight_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.shared_experts.up_proj.input_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.shared_experts.up_proj.weight": {
+   "count": 48,
+   "elements": 4026531840,
+   "bytes": 4026531840,
+   "dtypes": [
+    "F8_E4M3"
+   ]
+  },
+  "backbone.layers.N.mixer.shared_experts.up_proj.weight_scale": {
+   "count": 48,
+   "elements": 48,
+   "bytes": 192,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.v_proj.v_scale": {
+   "count": 12,
+   "elements": 12,
+   "bytes": 48,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "backbone.layers.N.mixer.v_proj.weight": {
+   "count": 12,
+   "elements": 25165824,
+   "bytes": 50331648,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.layers.N.norm.weight": {
+   "count": 108,
+   "elements": 884736,
+   "bytes": 1769472,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "backbone.norm_f.weight": {
+   "count": 1,
+   "elements": 8192,
+   "bytes": 16384,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "lm_head.weight": {
+   "count": 1,
+   "elements": 1073741824,
+   "bytes": 2147483648,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.eh_proj.weight": {
+   "count": 1,
+   "elements": 134217728,
+   "bytes": 268435456,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.enorm.weight": {
+   "count": 1,
+   "elements": 8192,
+   "bytes": 16384,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.final_layernorm.weight": {
+   "count": 1,
+   "elements": 8192,
+   "bytes": 16384,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.hnorm.weight": {
+   "count": 1,
+   "elements": 8192,
+   "bytes": 16384,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.experts.N.down_proj.weight": {
+   "count": 512,
+   "elements": 5368709120,
+   "bytes": 10737418240,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.experts.N.up_proj.weight": {
+   "count": 512,
+   "elements": 5368709120,
+   "bytes": 10737418240,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.fc1_latent_proj.weight": {
+   "count": 1,
+   "elements": 16777216,
+   "bytes": 33554432,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.fc2_latent_proj.weight": {
+   "count": 1,
+   "elements": 16777216,
+   "bytes": 33554432,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.gate.e_score_correction_bias": {
+   "count": 1,
+   "elements": 512,
+   "bytes": 2048,
+   "dtypes": [
+    "F32"
+   ]
+  },
+  "mtp.layers.N.mixer.gate.weight": {
+   "count": 1,
+   "elements": 4194304,
+   "bytes": 8388608,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.k_proj.weight": {
+   "count": 1,
+   "elements": 2097152,
+   "bytes": 4194304,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.o_proj.weight": {
+   "count": 1,
+   "elements": 67108864,
+   "bytes": 134217728,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.q_proj.weight": {
+   "count": 1,
+   "elements": 67108864,
+   "bytes": 134217728,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.shared_experts.down_proj.weight": {
+   "count": 1,
+   "elements": 83886080,
+   "bytes": 167772160,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.shared_experts.up_proj.weight": {
+   "count": 1,
+   "elements": 83886080,
+   "bytes": 167772160,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.mixer.v_proj.weight": {
+   "count": 1,
+   "elements": 2097152,
+   "bytes": 4194304,
+   "dtypes": [
+    "BF16"
+   ]
+  },
+  "mtp.layers.N.norm.weight": {
+   "count": 2,
+   "elements": 16384,
+   "bytes": 32768,
+   "dtypes": [
+    "BF16"
+   ]
+  }
+ }
+}

@@ -208,6 +208,22 @@ class EmitTests(unittest.TestCase):
             doc = EMIT.emit(d, model_slug="olmoe-1b-7b", candidates=cands)
             self.assertEqual(doc["options"], 1)
 
+    def test_amo_arm_names_map_to_app_arms_and_speculative_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for arm in ("baseline", "speculative"):
+                tgt = d / "bench" / "0" / "amd-mi325x" / "m0" / "sglang" / "olmoe-1b-7b" / "bf16" / "chat" / arm
+                tgt.mkdir(parents=True)
+                shutil.copy(REAL_RUN, tgt / "run.json")
+            cands = {"candidates": [{"id": 0, "engine": "sglang", "requires_quality_gate": False}]}
+            doc = EMIT.emit(d, model_slug="olmoe-1b-7b", candidates=cands)
+            self.assertEqual(doc["options"], 1)
+            o = doc["groups"][0]["options"][0]
+            self.assertEqual(o["arm"], "default")
+            self.assertTrue(o["provenance"]["run"].endswith("chat/baseline/run.json"))
+            self.assertEqual([r["arm"] for r in doc["refused"]], ["speculative"])
+            self.assertIn("no speculative-decoding arm", doc["refused"][0]["reason"])
+
     def test_atom_rule(self):
         g = {"model": "qwen3-8b", "precision": "bf16", "workload": "chat"}
         o = {k: None for k in EMIT.REQUIRED_KEYS} | {"model": "qwen3-8b", "precision": "bf16", "workload": "chat",

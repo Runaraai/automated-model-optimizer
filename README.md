@@ -19,6 +19,8 @@ python3 -m amo versions verify                  # does each pinned image/wheel e
 python3 -m amo hosts list                       # hosts/hosts.yaml (gitignored; key PATHS only)
 python3 -m amo hosts check h100-a --execute     # ssh + GPU/disk/runtime probe (owner: user hosts need --i-own-this-check)
 python3 -m amo hosts rent nvidia-h100-80gb-hbm3 --hours 1   # runara-bench dry run: offer + worst case
+python3 -m amo hosts hold nvidia-h100-80gb-hbm3 --hours 3 --min-gpu-ram-gb 79 --execute   # rent and keep as a host
+python3 -m amo hosts release <name> --execute   # destroy it (runara-bench's max_hours deadline is the backstop)
 
 python3 -m amo --batch B hf resolve Qwen/Qwen3-30B-A3B      # pinned sha, files, sizes, gating -> runs/B/<slug>/hf.json
 python3 -m amo --batch B hf download Qwen/Qwen3-30B-A3B --host h100-a --execute   # downloads ON the host

@@ -83,11 +83,12 @@ def validate(b: dict) -> dict:
         if v and v not in engines:
             errs.append(f"cards: {c} is {v}, but engines has no {v} entry")
     wl = b.get("workloads") or []
-    bad = [w for w in wl if w not in WORKLOADS]
+    # app presets, or a fixed bench shape isl<N>-osl<M> (bench-only: the app has no such preset, so emit refuses it)
+    bad = [w for w in wl if w not in WORKLOADS and not re.match(r"^isl\d+-osl\d+$", str(w))]
     if not wl:
         errs.append("workloads: at least one is required")
     if bad:
-        errs.append(f"workloads: {bad} not in the app's {list(WORKLOADS)}")
+        errs.append(f"workloads: {bad} not in the app's {list(WORKLOADS)} and not an isl<N>-osl<M> shape")
     budget = b.get("budget") or {}
     for k in BUDGET_KEYS:
         v = budget.get(k)

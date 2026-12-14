@@ -106,6 +106,9 @@ def detect_precision(cfg: dict[str, Any] | None) -> dict[str, Any]:
         fmt = "fp8"
     elif method in ("modelopt",):
         algo = str(q.get("quant_algo") or (q.get("quantization") or {}).get("quant_algo") or "").lower()
+        if algo == "mixed_precision" and isinstance(q.get("quantized_layers"), dict):
+            algos = {str((v or {}).get("quant_algo") or "").lower() for v in q["quantized_layers"].values()}
+            algo = "nvfp4" if any("fp4" in a for a in algos) else ("fp8" if "fp8" in algos else algo)
         fmt = "nvfp4" if "fp4" in algo else ("fp8" if "fp8" in algo else algo or "modelopt")
     elif method == "mxfp4":
         fmt = "mxfp4"
@@ -157,3 +160,32 @@ def resolve(repo: str, revision: str | None = None) -> dict[str, Any]:
         "files": selected,
         "has_safetensors": bool(weights),
     }
+
+
+def safetensors_headers(repo: str, sha: str, files: list[str], workers: int = 16) -> dict[str, dict]:
+    """Every tensor's {dtype, shape} at a pinned revision, read from the safetensors headers with two HTTP
+    range requests per shard (8-byte length, then the JSON header). No weights are downloaded."""
+    import concurrent.futures as cf
+    import struct
+
+    def rng(name: str, a: int, b: int) -> bytes:
+        st, body = get(f"{HF}/{repo}/resolve/{sha}/{urllib.parse.quote(name)}", {**_auth(), "Range": f"bytes={a}-{b}"})
+        if st in (401, 403):
+            raise HFBlocked(f"{repo}: {BLOCKED} ({name} HTTP {st})")
+        if st not in (200, 206) or len(body) < b - a + 1:
+            raise HFError(f"{repo}: {name} header read failed (HTTP {st}, {len(body)} bytes)")
+        return body[: b - a + 1]
+
+    def one(name: str) -> dict:
+        n = struct.unpack("<Q", rng(name, 0, 7))[0]
+        if n > 512 * 1024 * 1024:
+            raise HFError(f"{repo}: {name} declares a {n}-byte header")
+        h = json.loads(rng(name, 8, 8 + n - 1))
+        h.pop("__metadata__", None)
+        return {k: {"dtype": v["dtype"], "shape": v["shape"]} for k, v in h.items()}
+
+    out: dict[str, dict] = {}
+    with cf.ThreadPoolExecutor(max(1, min(workers, len(files)))) as ex:
+        for part in ex.map(one, files):
+            out.update(part)
+    return out

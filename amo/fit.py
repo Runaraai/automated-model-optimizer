@@ -12,12 +12,18 @@ Weight bytes per parameter (scale overhead included):
 Which weights a precision applies to:
   fp8/int8   : every linear layer (attention, linear attention, dense FFN, experts, shared experts)
   4-bit      : FFN weights only (dense FFN, experts, shared experts); attention stays bf16
-  always bf16: embeddings, lm_head, router, DSA indexer
+  always bf16: embeddings, lm_head, router, DSA indexer, per-layer n-gram tables, vision tower, norms
+  4-bit also keeps Mamba mixers and latent-MoE projections bf16.
+  Mixed-precision checkpoints (ModelOpt quantized_layers) use the per-group format the checkpoint states.
+Weight source, best first: the checkpoint's safetensors headers (exact bytes per group), then the checkpoint's
+  total bytes with the groups scaled to it, then the formula. MTP weights are never in the served total:
+  engines load them only with MTP speculative decoding; they are reported as mtp_weights_gib.
 KV cache bytes per token per full-attention layer (kv dtype bytes b):
   GQA/MHA 2*kv_heads*head_dim*b;  MLA (kv_lora_rank + rope_dim)*b;  DSA adds index_head_dim*1 + 4 (fp8 key + fp32 scale)
 Per-sequence constant state:
   sliding-window layer: window * 2*kv_heads*head_dim*b
   linear-attention (GDN) layer: nv*dk*dv*4 (fp32 recurrent state) + (conv-1)*(2*nk*dk + nv*dv)*2
+  Mamba-2 layer: heads*head_dim*state*s (ssm state, s = 4 for mamba_ssm_cache_dtype float32) + (conv-1)*conv_dim*2
 Memory per GPU: usable = memory * gpu_memory_utilization (0.90);
   workspace reserve = 3 GiB + 2% of memory (activations at ~8k batched tokens, CUDA graphs, comm buffers);
   KV budget = usable - weights per GPU - workspace.
@@ -35,12 +41,17 @@ BYTES_PER_PARAM = {
 }
 KV_DTYPE_BYTES = {"bf16": 2, "fp16": 2, "auto": 2, "fp8": 1, "fp8_e4m3": 1, "fp8_e5m2": 1}
 FOUR_BIT = {"nvfp4", "mxfp4", "int4"}
-ALWAYS_BF16 = ("embed", "lm_head", "router", "dsa_indexer")
+ALWAYS_BF16 = ("embed", "lm_head", "router", "dsa_indexer", "per_layer_embedding", "vision", "norms",
+               "hyper_connections", "other")
+FOUR_BIT_KEEPS_BF16 = ("attention", "linear_attention", "mamba", "moe_latent_proj")
+FORMAT_BYTES = {"bf16": 2.0, "fp16": 2.0, "fp8": 1.0, "nvfp4": 0.5625, "mxfp4": 0.53125, "int4": 0.515625}
+STATE_DTYPE_BYTES = {"float32": 4, "fp32": 4, "bfloat16": 2, "bf16": 2, "float16": 2, "fp16": 2}
 ASSUMPTIONS = {
     "gpu_memory_utilization": 0.90,
     "workspace_fixed_bytes": 3 * GiB,
     "workspace_fraction_of_memory": 0.02,
     "min_context_tokens": 4096,
+    "concurrency_context_tokens": 8192,
     "gpu_counts": [1, 2, 4, 8],
 }
 
@@ -50,17 +61,55 @@ def weight_bytes(profile: dict, precision: str) -> dict:
     if precision not in BYTES_PER_PARAM:
         raise ValueError(f"unknown precision {precision!r}")
     groups = profile["params"]["groups"]
+    q = profile.get("quantization") or {}
+    gf = q.get("group_formats") if _native(profile) == precision else None
     out = {}
     for g, n in groups.items():
-        if g in ALWAYS_BF16:
+        if gf:
+            bpp = FORMAT_BYTES.get(gf.get(g, "bf16"), 2.0)
+        elif g in ALWAYS_BF16:
             bpp = 2.0
-        elif precision in FOUR_BIT and g in ("attention", "linear_attention"):
+        elif precision in FOUR_BIT and g in FOUR_BIT_KEEPS_BF16:
             bpp = 2.0
         else:
             bpp = BYTES_PER_PARAM[precision]
         out[g] = int(n * bpp)
     out["total"] = sum(out.values())
-    return out
+    mtp = profile["params"].get("mtp") or 0
+    out_mtp = int(mtp * (FORMAT_BYTES.get(gf.get("mtp", "bf16"), 2.0) if gf else (2.0 if q else BYTES_PER_PARAM[precision])))
+    return {**out, "mtp_excluded": out_mtp} if mtp else out
+
+
+def _native(profile: dict) -> str:
+    from .candidates import checkpoint_precision
+    return checkpoint_precision(profile)
+
+
+def served_weights(profile: dict, precision: str) -> tuple[dict, str, int]:
+    """(bytes by group + total, source, MTP bytes left out) for the checkpoint that serves `precision`."""
+    ck = (profile.get("checkpoints") or {}).get(precision) or {}
+    exact = (profile.get("params") or {}).get("checkpoint")
+    if exact and ck.get("main", _native(profile) == precision) and _native(profile) == precision:
+        w = {g: v["bytes"] for g, v in exact["groups"].items() if g != "mtp"}
+        for g in ("embed", "lm_head", "experts"):
+            w.setdefault(g, 0)
+        w["total"] = sum(w.values())
+        return w, f"safetensors headers of {ck.get('repo') or profile.get('repo')} ({exact['source']})", exact.get("bytes_mtp", 0)
+    w = weight_bytes(profile, precision)
+    mtp = w.pop("mtp_excluded", 0)
+    real = ck.get("safetensors_total_bytes")
+    if real:
+        # The checkpoint that serves this precision is known: its bytes on disk win over the formula.
+        # Groups keep their computed proportions, scaled to the real total less the MTP layers' share.
+        served = real - mtp
+        f = served / w["total"]
+        w = {g: int(v * f) for g, v in w.items() if g != "total"}
+        w["total"] = sum(w.values())
+        src = f"checkpoint {ck.get('repo')} safetensors bytes ({real})"
+        if mtp:
+            src += f" less {mtp} estimated MTP bytes"
+        return w, src, mtp
+    return w, "computed from the geometry (module docstring)", mtp
 
 
 def kv_bytes(profile: dict, kv_dtype: str = "bf16") -> dict:
@@ -82,6 +131,11 @@ def kv_bytes(profile: dict, kv_dtype: str = "bf16") -> dict:
         L = a["linear"]
         nk, nv, dk, dv, conv = L["num_k_heads"], L["num_v_heads"], L["head_k_dim"], L["head_v_dim"], L["conv_kernel"]
         per_seq += linear * (nv * dk * dv * 4 + (conv - 1) * (2 * nk * dk + nv * dv) * 2)
+    mamba = lt.get("mamba") or 0
+    if mamba:
+        M = a["mamba"]
+        s = STATE_DTYPE_BYTES.get(M.get("ssm_state_dtype", "float32"), 4)
+        per_seq += mamba * (M["num_heads"] * M["head_dim"] * M["state_size"] * s + (M["conv_kernel"] - 1) * M["conv_dim"] * 2)
     return {"per_token": per_token, "per_sequence": per_seq, "kv_dtype": kv_dtype, "per_layer_token": per_layer_tok}
 
 
@@ -101,6 +155,12 @@ def _parallel_sets(profile: dict, g: int, precision: str) -> list[dict]:
             L = a["linear"]
             if L["num_k_heads"] % g or L["num_v_heads"] % g:
                 return f"linear-attention heads {L['num_k_heads']}/{L['num_v_heads']} not divisible by {g}"
+        if a.get("mamba"):
+            M = a["mamba"]
+            if M["num_heads"] % g:
+                return f"{M['num_heads']} Mamba heads not divisible by {g}"
+            if M["n_groups"] % g and g % M["n_groups"]:
+                return f"{M['n_groups']} Mamba groups neither divide nor are divided by {g}"
         return None
 
     if g == 1:
@@ -159,17 +219,7 @@ def fit_card(profile: dict, card: str, precision: str, kv_dtype: str = "bf16", c
     mem = c["memory_bytes"]
     usable = mem * A["gpu_memory_utilization"]
     workspace = A["workspace_fixed_bytes"] + A["workspace_fraction_of_memory"] * mem
-    w = weight_bytes(profile, precision)
-    ck = (profile.get("checkpoints") or {}).get(precision) or {}
-    real = ck.get("safetensors_total_bytes")
-    w_source = "computed from the geometry (module docstring)"
-    if real:
-        # The checkpoint that serves this precision is known: its bytes on disk win over the formula.
-        # Groups keep their computed proportions, scaled to the real total.
-        f = real / w["total"]
-        w = {g: int(v * f) for g, v in w.items() if g != "total"}
-        w["total"] = sum(w.values())
-        w_source = f"checkpoint {ck.get('repo')} safetensors bytes ({real})"
+    w, w_source, mtp_bytes = served_weights(profile, precision)
     kv = kv_bytes(profile, kv_dtype)
     maxpos = profile.get("max_position_embeddings") or 0
     configs, rejected = [], []
@@ -189,6 +239,9 @@ def fit_card(profile: dict, card: str, precision: str, kv_dtype: str = "bf16", c
             rec["kv_tokens_total"] = int(tokens_per_gpu * replicas_of_kv) if math.isfinite(tokens_per_gpu) else None
             single = tokens_per_gpu  # one sequence lives on one attention rank
             rec["max_context"] = int(min(single, maxpos)) if maxpos else int(single)
+            ctx = A.get("concurrency_context_tokens", 8192)
+            per_seq_bytes = kv_seq + ctx * kv_tok
+            rec[f"sequences_at_{ctx}_tokens"] = int(budget // per_seq_bytes) * replicas_of_kv if per_seq_bytes else None
             if rec["max_context"] < A["min_context_tokens"]:
                 rejected.append({**rec, "reason": f"room for only {rec['max_context']} tokens of context (< {A['min_context_tokens']})"})
                 continue
@@ -197,6 +250,7 @@ def fit_card(profile: dict, card: str, precision: str, kv_dtype: str = "bf16", c
         "card": card, "precision": precision, "kv_cache_dtype": kv_dtype,
         "memory_gib": round(mem / GiB, 2), "memory_source": c.get("memory_source"),
         "weights_total_gib": round(w["total"] / GiB, 2), "weights_source": w_source,
+        "mtp_weights_gib": round(mtp_bytes / GiB, 2),
         "kv_bytes_per_token": kv["per_token"], "kv_bytes_per_sequence": kv["per_sequence"],
         "fits": bool(configs), "min_gpus": min((x["gpus"] for x in configs), default=None),
         "configs": configs, "rejected": rejected, "assumptions": A,

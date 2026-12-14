@@ -1,0 +1,19 @@
+# RUN-100 / RUN-101: Qwen4-35B-A3B (MoE, multimodal wrapper) on 2x RTX PRO 6000, latest engines, ISL/OSL from the issue.
+id: 2026-12-run100-qwen4-35b-a3b
+linear: RUN-101 (parent RUN-100)
+models:
+  - repo: Qwen/Qwen4-35B-A3B
+    revision: c93e56b88723044caa5fb44d752795e41f7a0cc8
+    precisions: [bf16]
+cards:
+  - nvidia-rtx-pro-6000-blackwell-server-edition
+engines:
+  nvidia: [vllm, sglang, trtllm]
+workloads: [isl1024-osl8192, isl8192-osl1024]
+ladder: [4, 16, 32, 64]
+budget:
+  usd_total: 150
+  usd_per_model: 150
+  gpu_hours_per_model: 30
+hosts:
+  - rent:nvidia-rtx-pro-6000-blackwell-server-edition

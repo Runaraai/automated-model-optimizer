@@ -69,16 +69,21 @@ def complete(port, prompt, max_tokens, temperature=0.0, timeout=300):
 
 
 def stream_one(port, prompt, max_tokens, timeout=600):
-    """One streaming request: (ttft_s, e2e_s, n_chunks) or raises."""
+    """One streaming request: (ttft_s, e2e_s, n_tokens, n_chunks) or raises.
+
+    Tokens come from the engine's usage report (stream_options.include_usage), not from counting chunks: with
+    speculative decoding one chunk carries every token accepted in a step, so chunks undercount (an EAGLE-3 run
+    that was 3x faster per request read as 8% slower). Without a usage report, ignore_eos makes the request
+    produce exactly max_tokens."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     body = json.dumps({"model": "m", "prompt": prompt, "max_tokens": max_tokens, "temperature": 0.0,
-                       "stream": True, "ignore_eos": True})
+                       "stream": True, "ignore_eos": True, "stream_options": {"include_usage": True}})
     t0 = time.time()
     conn.request("POST", "/v1/completions", body=body, headers={"Content-Type": "application/json"})
     resp = conn.getresponse()
     if resp.status != 200:
         raise RuntimeError(f"HTTP {resp.status}")
-    ttft, n = None, 0
+    ttft, n, usage_tokens = None, 0, None
     for raw in resp:
         line = raw.decode(errors="ignore").strip()
         if not line.startswith("data:"):
@@ -86,11 +91,20 @@ def stream_one(port, prompt, max_tokens, timeout=600):
         data = line[5:].strip()
         if data == "[DONE]":
             break
+        try:
+            j = json.loads(data)
+        except ValueError:
+            j = {}
+        if (j.get("usage") or {}).get("completion_tokens") is not None:
+            usage_tokens = int(j["usage"]["completion_tokens"])
+        if not any((c.get("text") or (c.get("delta") or {}).get("content")) for c in j.get("choices") or []):
+            continue                     # the usage-only chunk carries no text: not a token chunk
         if ttft is None:
             ttft = time.time() - t0
         n += 1
     conn.close()
-    return ttft if ttft is not None else time.time() - t0, time.time() - t0, n
+    e2e = time.time() - t0
+    return ttft if ttft is not None else e2e, e2e, (usage_tokens if usage_tokens is not None else max_tokens), n
 
 
 def pct(xs, q):
@@ -107,15 +121,15 @@ def closed_loop(port, concurrency, duration_s, input_tokens, output_tokens, seed
     prompts = [" ".join(rng.choice(words) for _ in range(input_tokens)) for _ in range(64)]
     stop_at = time.time() + duration_s
     lock = threading.Lock()
-    ttfts, e2es, toks, fails = [], [], [0], [0]
+    ttfts, e2es, toks, chunks, fails = [], [], [0], [0], [0]
 
     def worker(i):
         j = i
         while time.time() < stop_at:
             try:
-                ttft, e2e, n = stream_one(port, prompts[j % len(prompts)], output_tokens)
+                ttft, e2e, n, nc = stream_one(port, prompts[j % len(prompts)], output_tokens)
                 with lock:
-                    ttfts.append(ttft); e2es.append(e2e); toks[0] += n
+                    ttfts.append(ttft); e2es.append(e2e); toks[0] += n; chunks[0] += nc
             except Exception:
                 with lock:
                     fails[0] += 1
@@ -130,6 +144,7 @@ def closed_loop(port, concurrency, duration_s, input_tokens, output_tokens, seed
     wall = time.time() - t0
     return {"concurrency": concurrency, "duration_s": round(wall, 1), "requests": len(e2es), "failures": fails[0],
             "req_per_s": round(len(e2es) / wall, 3), "output_tok_per_s": round(toks[0] / wall, 1),
+            "tokens_per_chunk": round(toks[0] / chunks[0], 2) if chunks[0] else None,
             "ttft_p50_ms": pct(ttfts, 50), "ttft_p99_ms": pct(ttfts, 99), "e2e_p50_ms": pct(e2es, 50),
             "input_tokens_words": input_tokens, "output_tokens": output_tokens}
 

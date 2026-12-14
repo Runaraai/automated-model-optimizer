@@ -5,6 +5,7 @@ Three arm kinds, same session, same host, same model files and GPUs:
   baseline        vLLM at its pinned version, defaults only: `vllm serve <model> --tensor-parallel-size N`.
   engine-default  every other engine that appears in this model's candidates.json, with its own defaults.
   optimised       the chosen candidate (--candidate): engine, version, parallelism, kernel flags, tuned knobs.
+  speculative     optimised + the speculative option `spec measure` kept (spec/<id>.json); unsupported if none.
 
 For EACH workload (layer4-m0's chat, rag, batch presets) each arm runs a closed-loop concurrency ladder
 1, 4, 16, 32, 64, 128 (+256), at least max(200, 10 x c) requests per level after a warm-up. A level whose
@@ -27,7 +28,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import shlex
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -38,9 +41,35 @@ LADDER = (1, 4, 16, 32, 64, 128, 256)
 WORKLOADS = ("chat", "rag", "batch")
 OPEN_FRACTIONS = (0.25, 0.60, 0.90, 1.00, 1.10)
 LAYERS_ROOT = Path.home()
+# Synced as committed trees (git archive), not working trees: a checkout on a feature branch must not decide what
+# runs on the host. layer4-m0 HEAD imports layer2.vendors, which layer2 has on main (checked 2026-12-10).
+CODE_REFS = {"layer4-m0": "HEAD", "layer2": "origin/main"}
+
+
+def export_ref(repo: str, ref: str, dest: Path) -> str:
+    """Write repo@ref (committed files) into dest; returns the resolved sha."""
+    src = LAYERS_ROOT / repo
+    sha = subprocess.run(["git", "-C", str(src), "rev-parse", ref], capture_output=True, text=True, check=True).stdout.strip()
+    dest.mkdir(parents=True, exist_ok=True)
+    arc = subprocess.run(["git", "-C", str(src), "archive", sha], capture_output=True, check=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=arc, check=True)
+    return sha
 LADDER_SRC = Path(__file__).resolve().parent.parent / "remote_scripts" / "ladder.py"
 # layer4-m0 workload presets (input + history + output tokens), for the wall-time estimate and the KV check
 PRESET_TOKENS = {"chat": (512, 2048, 256), "rag": (2048, 0, 128), "batch": (1024, 0, 256), "rag-32k": (32768, 0, 128)}
+SHAPE_RE = re.compile(r"^isl(\d+)-osl(\d+)$")
+
+
+def workload_tokens(w: str) -> tuple[int, int, int]:
+    """(input, history, output) tokens for a preset or an `isl<N>-osl<M>` fixed shape."""
+    m = SHAPE_RE.match(w)
+    if m:
+        return int(m.group(1)), 0, int(m.group(2))
+    return PRESET_TOKENS.get(w, (1024, 0, 256))
+
+
+def bad_workloads(wl: list[str]) -> list[str]:
+    return [w for w in wl if w not in PRESET_TOKENS and not SHAPE_RE.match(w)]
 # assumptions for the dry-run time estimate only (stated in the plan; real numbers come from the run)
 EST_TTFT_S, EST_TPOT_S, EST_STARTUP_S = 0.3, 0.025, 180.0
 
@@ -51,13 +80,18 @@ def register(sub):
     p.add_argument("--candidate", required=True, help="the optimised candidate (id or index)")
     p.add_argument("--host", required=True)
     p.add_argument("--model-key", help="name used in result paths (default: the slug)")
-    p.add_argument("--workloads", default=",".join(WORKLOADS))
+    p.add_argument("--workloads", default=",".join(WORKLOADS),
+                   help="presets (chat,rag,batch,rag-32k) and/or fixed shapes isl<N>-osl<M>, e.g. isl1024-osl8192")
     p.add_argument("--ladder", default=",".join(map(str, LADDER)))
     p.add_argument("--arms", default="baseline,engine-default,optimised")
     p.add_argument("--min-requests", type=int, default=200)
     p.add_argument("--per-concurrency", type=int, default=10)
     p.add_argument("--no-open-loop", action="store_true")
-    p.add_argument("--sync-code", action="store_true", help="rsync layer4-m0 and layer2 code (no results/) to the host first")
+    p.add_argument("--measure-over-kv", action="store_true",
+                   help="run levels whose c x tokens exceed the KV capacity anyway (labelled kv_limited) instead of skipping them")
+    p.add_argument("--sync-code", action="store_true", help="copy layer4-m0 and layer2 code at --code-ref to the host first")
+    p.add_argument("--code-ref", action="append", default=[], metavar="REPO=REF",
+                   help=f"git ref to sync per repo (default {CODE_REFS}); committed code only, never the working tree")
     p.add_argument("--allow-users-box", action="store_true")
     p.add_argument("--timeout", type=float, default=12 * 3600)
     p.set_defaults(fn=cmd_bench)
@@ -68,10 +102,20 @@ def _all_candidates(batch: str, slug: str) -> list[dict]:
     return data.get("candidates", data) if isinstance(data, dict) else data
 
 
+def with_spec(cand: dict, batch: str, slug: str) -> dict | None:
+    """The candidate with spec/<id>.json's kept option merged in, or None when `spec measure` kept nothing."""
+    p = paths.model_dir(batch, slug) / "spec" / f"{cand['id']}.json"
+    w = (paths.read_json(p) or {}).get("winner") if p.exists() else None
+    return {**cand, "engine_kwargs": w["engine_kwargs"]} if w and w.get("engine_kwargs") else None
+
+
 def server_config(arm: str, engine: str, cand: dict) -> dict:
     """layer4.server.ServerConfig fields for an arm. Defaults mean: nothing but the model and its GPU count."""
     tp = int((cand.get("parallelism") or {}).get("tp", 1))
     m = cand["model"]
+    if arm == "speculative":
+        # the optimised candidate plus the speculative option `spec measure` kept (cand carries it, see with_spec)
+        arm = "optimised"
     if arm != "optimised":
         # defaults on the SAME GPU count as the optimised candidate (equal-GPU comparison): TP over all of them
         n = engines.gpu_count(cand)
@@ -99,6 +143,8 @@ def plan_arms(cand: dict, all_cands: list[dict], wanted: list[str]) -> list[dict
                          "version": next(str(c["version"]) for c in all_cands if c["engine"] == eng)})
     if "optimised" in wanted:
         arms.append({"arm": "optimised", "engine": cand["engine"], "version": str(cand["version"])})
+    if "speculative" in wanted:
+        arms.append({"arm": "speculative", "engine": cand["engine"], "version": str(cand["version"])})
     return arms
 
 
@@ -114,7 +160,7 @@ def trtllm_cmd(arm: str, cand: dict, port: int) -> list[str]:
 def estimate_arm_s(workloads_: list[str], ladder: list[int], min_req: int, per_c: int, open_loop: bool) -> float:
     total = 0.0
     for w in workloads_:
-        _, _, out_tok = PRESET_TOKENS.get(w, (1024, 0, 256))
+        _, _, out_tok = workload_tokens(w)
         total += EST_STARTUP_S + 30
         for c in ladder:
             n = max(min_req, per_c * c)
@@ -134,8 +180,15 @@ def cmd_bench(args) -> int:
     host = execution.resolve_host(args.host)
     cand = execution.with_model_path(cand, args.batch, slug, host)
     wl = [w for w in args.workloads.split(",") if w]
+    if bad_workloads(wl):
+        return fail(args, f"unknown workload(s) {bad_workloads(wl)}: use {sorted(PRESET_TOKENS)} or isl<N>-osl<M>")
     ladder = [int(x) for x in args.ladder.split(",") if x]
     arms = plan_arms(cand, all_c, [a for a in args.arms.split(",") if a])
+    spec_cand = with_spec(cand, args.batch, slug)
+    for a in arms:
+        if a["arm"] == "speculative" and spec_cand is None:
+            a["unsupported"] = f"no kept speculative option in spec/{cand['id']}.json (run `spec plan` and `spec measure`)"
+    arm_cand = lambda a: spec_cand if a["arm"] == "speculative" else cand  # noqa: E731
     card = cand.get("card") or host.card or "unknown-card"
     model_key = args.model_key or slug
     wd = host.workdir.rstrip("/")
@@ -156,18 +209,26 @@ def cmd_bench(args) -> int:
             if a.get("unsupported"):
                 print(f"#   {a['arm']:15s} {a['engine']:7s} UNSUPPORTED: {a['unsupported']}")
             else:
-                cfg = server_config(a["arm"], a["engine"], cand)
+                cfg = server_config(a["arm"], a["engine"], arm_cand(a))
                 print(f"#   {a['arm']:15s} {a['engine']:7s} {a['version']:24s} ~{a['estimated_wall_min']} min  "
                       f"extra flags: {' '.join(cfg.get('extra_args') or []) or '(none: engine defaults)'}")
         print(f"# estimate assumptions: {plan['estimate_assumptions']}")
         return out(args, "dry run", plan) if args.json else 0
     if args.sync_code:
-        for repo in ("layer4-m0", "layer2"):
-            remote.run(host, f"mkdir -p {shlex.quote(wd)}/{repo}", timeout_s=60, allow_users_box=args.allow_users_box)
-            r = remote.put(host, f"{LAYERS_ROOT / repo}/", f"{wd}/{repo}/", allow_users_box=args.allow_users_box,
-                           excludes=["results/", ".git/", "__pycache__/", "*.tar.gz"])
-            if r.rc:
-                return fail(args, f"sync of {repo} failed: {r.stderr[-300:]}")
+        refs = {**CODE_REFS, **dict(x.split("=", 1) for x in args.code_ref)}
+        with tempfile.TemporaryDirectory() as tmp:
+            for repo in ("layer4-m0", "layer2"):
+                try:
+                    sha = export_ref(repo, refs[repo], Path(tmp) / repo)
+                except subprocess.CalledProcessError as e:
+                    return fail(args, f"cannot export {repo}@{refs[repo]}: {(e.stderr or b'')[-300:]!r}")
+                print(f"# sync {repo}@{refs[repo]} ({sha[:12]})")
+                remote.run(host, f"rm -rf {shlex.quote(wd)}/{repo} && mkdir -p {shlex.quote(wd)}/{repo}", timeout_s=60,
+                           allow_users_box=args.allow_users_box)
+                r = remote.put(host, f"{Path(tmp) / repo}/", f"{wd}/{repo}/", allow_users_box=args.allow_users_box,
+                               excludes=["results/", "__pycache__/", "*.tar.gz"])
+                if r.rc:
+                    return fail(args, f"sync of {repo} failed: {r.stderr[-300:]}")
     tools = f"{wd}/tools"
     session_id = f"{host.name}-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
     remote.run(host, f"mkdir -p {shlex.quote(tools)} {shlex.quote(out_root_remote)}", timeout_s=60, allow_users_box=args.allow_users_box)
@@ -180,10 +241,14 @@ def cmd_bench(args) -> int:
             a["unsupported"] = f"no working {a['engine']} env on {host.name} (run `env create {a['engine']}`)"
             continue
         spec = {"arm": a["arm"], "engine": a["engine"], "model_key": model_key, "precision": cand.get("precision", "bf16"),
-                "server": server_config(a["arm"], a["engine"], cand), "workloads": wl, "ladder": ladder,
+                "server": server_config(a["arm"], a["engine"], arm_cand(a)), "workloads": wl, "ladder": ladder,
                 "server_cmd": trtllm_cmd(a["arm"], cand, 8731) if a["engine"] == "trtllm" else None,
                 "gpus": engines.gpu_count(cand), "host": host.name, "session_id": session_id,
                 "min_requests": args.min_requests, "per_concurrency": args.per_concurrency,
+                "measure_over_kv": args.measure_over_kv,
+                # the load generator must count tokens with the tokenizer the server uses
+                "tokenizer": (arm_cand(a).get("engine_kwargs") or {}).get("tokenizer")
+                             or (arm_cand(a).get("engine_kwargs") or {}).get("tokenizer_path"),
                 "open_loop_fractions": [] if args.no_open_loop else list(OPEN_FRACTIONS), "open_loop_min_requests": 1000,
                 "out_root": out_root_remote, "port": 8731,
                 "gpu_query": cand["vendor"] if cand["vendor"] in ("nvidia", "amd") else None}

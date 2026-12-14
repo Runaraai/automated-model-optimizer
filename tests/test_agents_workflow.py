@@ -6,6 +6,7 @@ reason) when node is missing.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,13 +27,13 @@ NODE = shutil.which("node")
 EXPECTED_ROLES = {
     "coordinator", "intake-analyst", "fit-planner", "engine-scout", "env-builder",
     "kernel-selector", "moe-balancer", "launch-tester", "config-tuner", "benchmarker",
-    "quality-gate", "catalog-publisher", "verifier",
+    "quality-gate", "catalog-publisher", "verifier", "spec-decoder",
 }
 ALLOWED_FRONTMATTER = {"name", "description", "tools", "model"}
 KNOWN_TOOLS = {"Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch", "Edit", "Write"}
 KNOWN_MODELS = {"inherit", "sonnet", "opus", "haiku"}
-STAGES = ["resolve", "download", "intake", "fit", "support", "kernels", "balance",
-          "candidates", "launch", "tune", "bench", "quality", "emit", "review"]
+STAGES = ["resolve", "intake", "fit", "support", "kernels", "balance",
+          "candidates", "download", "launch", "tune", "spec", "bench", "quality", "emit", "review"]
 
 
 def split_frontmatter(text: str) -> tuple[dict, str]:
@@ -171,21 +172,21 @@ class Workflow(unittest.TestCase):
         self.assertLessEqual(used, EXPECTED_ROLES)
         self.assertEqual(used, EXPECTED_ROLES, f"roles never called: {EXPECTED_ROLES - used}")
 
-    def _run(self, models, execute, cap=None, bench_spend=None):
-        argv = [NODE, str(HARNESS), str(models), "1" if execute else "0"]
-        if cap is not None or bench_spend is not None:
-            argv.append(str(cap or 130))
-        if bench_spend is not None:
-            argv.append(str(bench_spend))
-        out = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+    def _run(self, models, execute, cap=None, bench_spend=None, fail_engine=None, rent_cards=1):
+        argv = [NODE, str(HARNESS), str(models), "1" if execute else "0",
+                str(cap or 150), str(bench_spend if bench_spend is not None else 1.5)]
+        if fail_engine:
+            argv.append(fail_engine)
+        env = {**os.environ, "HARNESS_RENT_CARDS": str(rent_cards)}
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=60, env=env)
         self.assertEqual(out.returncode, 0, out.stderr)
         return json.loads(out.stdout)
 
     def test_fifteen_models_execute_stays_under_the_cap(self):
         d = self._run(15, True)
-        self.assertLessEqual(d["spawned"], 130)
+        self.assertLessEqual(d["spawned"], 150)
         self.assertEqual(d["result"]["deferred"], [])
-        for role in ("launch-tester", "config-tuner", "benchmarker", "quality-gate", "verifier"):
+        for role in ("launch-tester", "config-tuner", "spec-decoder", "benchmarker", "quality-gate", "verifier"):
             self.assertEqual(d["roles"][role], 15, role)
         # CPU stages are chunked: 3 chunks of 5, not one agent per model.
         self.assertEqual(d["roles"]["kernel-selector"], 3)
@@ -202,6 +203,19 @@ class Workflow(unittest.TestCase):
         self.assertLessEqual(d["spawned"], 60)
         self.assertTrue(d["result"]["deferred"])
         self.assertTrue(any("deferred" in a for a in d["result"]["human_actions"]))
+
+    def test_failed_engine_drops_only_its_candidates_and_every_held_card_is_released(self):
+        d = self._run(4, True, fail_engine="trtllm@1.3.0rc16", rent_cards=2)
+        # the lane is still measured (2 models on the owned host, 2 on each of 2 rented cards)
+        self.assertEqual(d["roles"]["launch-tester"], 2 + 2 * 2)
+        launch = [p for p, l in zip(d["prompts"], d["labels"]) if l.startswith("launch-tester")]
+        self.assertTrue(all("Not available (skip their candidates" in p and "trtllm@1.3.0rc16" in p for p in launch))
+        holds = [p for p, l in zip(d["prompts"], d["labels"]) if l.startswith("env-builder:test-batch-")]
+        self.assertEqual(len(holds), 2)
+        self.assertTrue(all("amo hosts hold" in p for p in holds))
+        releases = [l for l in d["labels"] if l.startswith("env-builder:release:")]
+        self.assertEqual(sorted(releases), ["env-builder:release:test-batch-h100-80gb", "env-builder:release:test-batch-rtx-pro"])
+        self.assertTrue(any("engine env failed" in a for a in d["result"]["human_actions"]))
 
     def test_budget_stops_a_model_before_more_gpu_work(self):
         d = self._run(15, True, bench_spend=20)

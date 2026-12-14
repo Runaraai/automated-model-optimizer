@@ -66,6 +66,8 @@ JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
 | verb | does | writes |
 |---|---|---|
 | `hosts list / check <name>` | read hosts.yaml; ssh reachability, GPU probe (nvidia-smi / rocm-smi / neuron-ls), disk, docker | runs/_hosts/<name>.json |
+| `spec plan <model> / measure <model>` | plan: speculative options for the model (MTP heads from profile.json, EAGLE-3 drafts given with --draft and pinned, n-gram) per engine; measure: tuned config vs each option at a concurrency ladder, keep only above the noise floor; needs the quality gate, app gap | runs/<b>/<m>/spec.json, spec/<N>.json |
+| `hosts hold <card> / release <name>` | (hold needs --hours and --min-gpu-ram-gb) rent a card through a detached runara-bench job that idles until released (its max_hours deadline still destroys it), add it as a host while held; release ends the job so runara-bench destroys it and closes the ledger line | runs/_rentals/<name>/, runs/_rentals/hosts.yaml |
 | `versions verify` | check every pinned image tag / wheel exists (registry API, pip index); set `verified` | config/versions.yaml (verified + checked_at) |
 | `env create <engine> --vendor V --host H` | pull the pinned image or build a uv venv on the host; smoke import; record exact versions | runs/_envs/<host>/<engine>.json |
 | `hf resolve <repo>` | pin revision sha, list files and sizes per precision variant, gated/licence, trust_remote_code | runs/<b>/<m>/hf.json |
@@ -95,8 +97,13 @@ JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
  "outputs": ["profile.json"], "reason": ""}, "...": {}}}
 ```
 
-Stages in order: `resolve, download, intake, fit, support, kernels, balance,
-candidates, launch, tune, bench, quality, emit, review`.
+Stages in order: `resolve, intake, fit, support, kernels, balance,
+candidates, download, launch, tune, spec, bench, quality, emit, review`.
+`spec` (speculative decoding: MTP, EAGLE-3 draft, n-gram) is decided per concurrency
+from measurements against the tuned config; `skipped` with a reason when no
+option applies or none beats the noise floor.
+Download comes after candidates: intake through candidates need only the
+resolved config (hf.json), and the weights go to the host the schedule picks.
 
 Statuses: `pending, running, done, skipped, blocked, failed`. `skipped` and
 `blocked` need a reason (`balance` is skipped for dense models; `blocked` names

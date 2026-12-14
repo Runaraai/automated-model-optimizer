@@ -72,9 +72,9 @@ class StateTests(unittest.TestCase):
         self.ctx.__exit__(None, None, None)
 
     def test_order_is_enforced(self):
-        with self.assertRaisesRegex(S.StateError, "earlier stages not done or skipped: resolve, download"):
+        with self.assertRaisesRegex(S.StateError, "earlier stages not done or skipped: resolve"):
             S.set_stage(self.b, "qwen3-8b", "intake", "running")
-        for s in ("resolve", "download", "intake", "fit", "support", "kernels"):
+        for s in ("resolve", "intake", "fit", "support", "kernels"):
             S.set_stage(self.b, "qwen3-8b", s, "done", by="t")
         S.set_stage(self.b, "qwen3-8b", "balance", "skipped", reason="dense model")
         st = S.set_stage(self.b, "qwen3-8b", "candidates", "running", by="planner")
@@ -106,15 +106,22 @@ class StateTests(unittest.TestCase):
 
     def test_cli_state_and_status(self):
         rc, out = run("--batch", self.b, "state", "qwen3-8b", "set", "resolve", "done", "--by", "t")
-        self.assertIn("next: start download", out)
+        self.assertIn("next: start intake", out)
         with self.assertRaises(SystemExit) as e:
             run("--batch", self.b, "state", "qwen3-8b", "set", "fit", "done")
         self.assertIn("refused", str(e.exception))
         rc, out = run("--batch", self.b, "status")
         self.assertIn("qwen3-8b", out)
-        self.assertIn("start download", out)
+        self.assertIn("start intake", out)
         self.assertIn("legend", out)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_state_written_before_a_stage_existed_still_loads(tmp_path, monkeypatch):
+    from amo import state as S
+    st = S.new_state("m", "b", "org/m")
+    del st["stages"]["spec"]
+    assert S.upgrade(st)["stages"]["spec"]["status"] == "pending"

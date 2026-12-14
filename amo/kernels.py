@@ -96,6 +96,12 @@ def geometries(profile: dict, slug: str, tp: int = 1, ep: int = 1, page_size: in
         out.append({"unit": "linear_attention", "name": f"{slug}.gdn.{tag}", "geometry": {
             "variant": "gdn", "num_k_heads": L["num_k_heads"] // tp, "num_v_heads": L["num_v_heads"] // tp,
             "head_k_dim": L["head_k_dim"], "head_v_dim": L["head_v_dim"], "conv_kernel": L["conv_kernel"]}})
+    if a.get("mamba"):
+        M = a["mamba"]
+        gemm("mamba.in_proj", (2 * M["d_inner"] + 2 * M["n_groups"] * M["state_size"] + M["num_heads"]) // tp, H)
+        gemm("mamba.out_proj", H, M["d_inner"] // tp)
+        out.append({"unit": "mamba2", "name": f"{slug}.mamba2.{tag}", "geometry": None,
+                    "needs_manual": "no Layer 1 unit for the Mamba-2 chunked scan yet"})
     inter = profile.get("intermediate_size")
     if inter and (not moe or moe["dense_layers"]):
         gemm("gate_up", 2 * inter // tp, H)
@@ -104,10 +110,15 @@ def geometries(profile: dict, slug: str, tp: int = 1, ep: int = 1, page_size: in
         mi = moe["moe_intermediate_size"]
         e = moe["num_experts"] // ep
         n = mi if ep > 1 else mi // tp
-        out.append({"unit": "moe", "name": f"{slug}.moe.{tag}", "geometry": {"experts": e, "top_k": moe["experts_per_token"], "N": n, "K": H}})
+        K = moe.get("expert_input_size") or H
+        out.append({"unit": "moe", "name": f"{slug}.moe.{tag}", "geometry": {"experts": e, "top_k": moe["experts_per_token"], "N": n, "K": K}})
+        if moe.get("latent_size"):
+            gemm("moe.latent_in", moe["latent_size"], H)
+            gemm("moe.latent_out", H, moe["latent_size"])
         sh = moe.get("shared_expert_intermediate_size") or (moe["shared_experts"] * mi if moe.get("shared_experts") else 0)
+        up = 2 if moe.get("ffn_matrices", 3) == 3 else 1
         if sh:
-            gemm("shared.gate_up", 2 * sh // tp, H)
+            gemm("shared.gate_up" if up == 2 else "shared.up", up * sh // tp, H)
             gemm("shared.down", H, sh // tp)
     gemm("lm_head", profile["vocab_size"] // tp, H)
     return out

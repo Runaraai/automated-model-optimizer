@@ -81,6 +81,30 @@ def app_validate(option: dict, group: dict) -> list[str]:
     return errs
 
 
+# amo's bench arms -> the app's arms. A speculative arm has no app arm (and no app flag): refused, with the reason.
+ARM_TO_APP = {"baseline": "default", "optimised": "selected"}
+NO_APP_ARM = {"speculative": "the app has no speculative-decoding arm or flag (spec option is an app gap; see spec/<id>.json)"}
+
+
+def _app_view(cdir: Path, tmp: Path, refused: list, cid: int) -> Path:
+    """A symlinked copy of bench/<cid> with amo arm folders renamed to the app's arms, so layer4-m0's loader
+    (which reads only its own ARMS) sees them. Arms it cannot map are refused here instead of dropped silently."""
+    view = tmp / cdir.name
+    for run in sorted(cdir.glob("*/m0/*/*/*/*/*")):
+        if not run.is_dir():
+            continue
+        arm = run.name
+        app = ARM_TO_APP.get(arm, arm)
+        if arm in NO_APP_ARM:
+            refused.append({"candidate": cid, "arm": arm, "workload": run.parent.name, "reason": NO_APP_ARM[arm]})
+            continue
+        dst = view / run.parent.relative_to(cdir) / app
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.exists():
+            dst.symlink_to(run.resolve(), target_is_directory=True)
+    return view
+
+
 def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = None,
          layer4_root: Path = LAYER4_M0) -> dict:
     plan = _plan_module(layer4_root)
@@ -107,7 +131,10 @@ def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = 
             refused.append({"candidate": cid, "reason": "quality gate required (fp8 KV or non-native precision) and "
                                                         + ("not passed" if quality else f"quality/{cid}.json missing")})
             continue
-        opts = plan.load_options(cdir)
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix="amo-emit-"))
+        view = _app_view(cdir, tmp, refused, cid)
+        opts = plan.load_options(view) if view.exists() else []
         for o in opts:
             o.notes.append(f"onboarded by automated-model_optimizer candidate {cid}")
         cat = plan.catalog(opts, source=str(cdir))
@@ -115,10 +142,13 @@ def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = 
             key = f"{g['model']}|{g['precision']}|{g['workload']}"
             tgt = groups.setdefault(key, {"model": g["model"], "precision": g["precision"], "workload": g["workload"], "options": []})
             for o in g["options"]:
-                run = cdir / o["card"] / "m0" / o["engine"] / o["model"] / o["precision"] / o["workload"] / o["arm"]
+                run = view / o["card"] / "m0" / o["engine"] / o["model"] / o["precision"] / o["workload"] / o["arm"]
+                if not run.exists() and o["arm"] in ("capped", "capped-fp8kv"):
+                    run = run.parent / "selected"     # layer4-m0 relabels a selected run that forced no kernel
                 src = run / "run.json" if (run / "run.json").exists() else run / "failed.json"
                 o["vendor"] = vendor_of(o["card"])
-                o["provenance"] = {"run": str(src.relative_to(run_dir)), "sha256": sha256(src)}
+                real = src.resolve()
+                o["provenance"] = {"run": str(real.relative_to(run_dir.resolve())), "sha256": sha256(real)}
                 if hf and hf.get("revision"):
                     o["repository"], o["revision"] = hf.get("repo"), hf["revision"]
                 if o["model"] != model_slug:

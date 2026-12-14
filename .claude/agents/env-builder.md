@@ -2,7 +2,7 @@
 name: env-builder
 description: Checks hosts (ssh, GPU probe, memory per GPU, disk, docker) and creates the pinned engine environments on them; owns host hygiene (no stray servers, free GPUs, disk headroom). Use before any GPU stage of automated-model_optimizer on a host.
 tools: Read, Grep, Glob, Bash
-model: haiku
+model: sonnet
 ---
 
 # env-builder
@@ -92,7 +92,10 @@ These rules come from DESIGN.md. They apply to every role.
    the step's time and cost ceiling in your report before starting it.
 4. **Hosts.** Vast GPUs only through `../runara-bench`, label `claude-bench`,
    inside its caps ($300 total ledger spend, account credit never below
-   $200, one instance at a time unless the runner allows more). Hosts marked
+   $200, one instance at a time unless the runner allows more). Rent a card
+   for GPU stages only with `python -m amo hosts hold` when the prompt says to,
+   and release it only with `python -m amo hosts release` when the prompt says
+   to; never touch /root/STOP or another session's instance. Hosts marked
    `owner: user` in `hosts/hosts.yaml` are used only when the batch file names
    them. Never stop, restart or clean a host you were not assigned.
 5. **Secrets.** `hosts.yaml` holds key paths, never keys. `HF_TOKEN` comes

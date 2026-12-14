@@ -16,8 +16,8 @@ from typing import Iterator
 from ._compat import model_dir, read_json, runs_root, write_json
 
 STAGES = (
-    "resolve", "download", "intake", "fit", "support", "kernels", "balance",
-    "candidates", "launch", "tune", "bench", "quality", "emit", "review",
+    "resolve", "intake", "fit", "support", "kernels", "balance",
+    "candidates", "download", "launch", "tune", "spec", "bench", "quality", "emit", "review",
 )
 STATUSES = ("pending", "running", "done", "skipped", "blocked", "failed")
 NEED_REASON = {"skipped", "blocked"}
@@ -61,6 +61,13 @@ def load(batch: str, slug: str) -> dict:
     st = read_json(state_path(batch, slug))
     if st is None:
         raise StateError(f"no state for {batch}/{slug}: run `batch init` first")
+    return upgrade(st)
+
+
+def upgrade(st: dict) -> dict:
+    """A state file written before a stage was added (e.g. `spec`) gets that stage as pending."""
+    for s in STAGES:
+        st["stages"].setdefault(s, {"status": "pending", "at": None, "by": None, "outputs": [], "reason": ""})
     return st
 
 
@@ -119,7 +126,7 @@ def status_table(batch: str) -> str:
     root = runs_root() / batch
     rows = []
     for p in sorted(root.glob("*/state.json")):
-        st = read_json(p)
+        st = upgrade(read_json(p))
         rows.append((st["model"], "".join(ABBR[st["stages"][s]["status"]] for s in STAGES), next_action(st)))
     if not rows:
         return f"no models under {root}"

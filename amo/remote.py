@@ -199,6 +199,8 @@ def run(host_name: str | Host, script: str, timeout_s: float = 600, env: dict[st
     """Run `script` with bash on the host. `env` values are visible in the script text (not for secrets);
     secrets go in `stdin_text` (remote) or `secret_env` (local only)."""
     host = _resolve(host_name, allow_users_box)
+    if not host.is_local and host.owner == "claude-bench":
+        script = "touch /root/LEASE 2>/dev/null\n" + script   # keeps a held rental alive while amo uses it (hosts.IDLE_MIN)
     return _backend.run(host, script, timeout_s, env, Path(stream_to) if stream_to else None,
                         stdin_text=stdin_text, secret_env=secret_env)
 

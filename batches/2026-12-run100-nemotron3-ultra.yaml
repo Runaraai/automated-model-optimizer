@@ -1,0 +1,21 @@
+# RUN-100 / RUN-109: NVIDIA Nemotron-3 Ultra 550B-A55B NVFP4 (hybrid Mamba-attention MoE) on 4x RTX PRO 6000 or 4x B200.
+id: 2026-12-run100-nemotron3-ultra
+linear: RUN-109 (parent RUN-100)
+models:
+  - repo: nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4
+    revision: 02462641f13d3af838b904f48195b9bb8a1e4ebc
+    precisions: [nvfp4]
+cards:
+  - nvidia-rtx-pro-6000-blackwell-server-edition
+  - nvidia-b200
+engines:
+  nvidia: [vllm, sglang, trtllm]
+workloads: [isl1024-osl8192, isl8192-osl1024]
+ladder: [4, 16, 32, 64]
+budget:
+  usd_total: 300
+  usd_per_model: 300
+  gpu_hours_per_model: 40
+hosts:
+  - rent:nvidia-rtx-pro-6000-blackwell-server-edition
+  - rent:nvidia-b200

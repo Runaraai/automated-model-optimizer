@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import re
+from pathlib import Path
 import statistics
 
 from .. import execution, paths
@@ -42,7 +43,9 @@ PROMPTS = [
     "The year the first person walked on the Moon was",
     "Complete the sequence: 2, 4, 8, 16,",
 ]
-KEEP_IN_DEFAULT = {"max_model_len", "context_length", "max_seq_len", "trust_remote_code", "revision", "dtype", "quantization"}
+# kept in the default arm: they decide what is loaded and how text is tokenized, not the numerics being judged
+KEEP_IN_DEFAULT = {"max_model_len", "context_length", "max_seq_len", "trust_remote_code", "revision", "dtype", "quantization",
+                   "tokenizer", "tokenizer_path", "language_model_only", "disable_multimodal"}
 
 
 def register(sub):
@@ -52,6 +55,8 @@ def register(sub):
     p.add_argument("--host", required=True)
     p.add_argument("--max-tokens", type=int, default=64)
     p.add_argument("--tolerance", type=float, default=0.15)
+    p.add_argument("--speculative", action="store_true",
+                   help="check the candidate WITH the speculative option `spec measure` kept (writes quality/<id>-spec.json)")
     p.add_argument("--lm-eval", help="lm-eval task name, e.g. gsm8k (needs lm_eval inside the engine env)")
     p.add_argument("--lm-eval-limit", type=int, default=200)
     p.add_argument("--lm-eval-tolerance", type=float, default=0.02)
@@ -82,9 +87,16 @@ def mean_agreement(xs: list[str], ys: list[str]) -> float:
     return round(statistics.fmean(agreement(a, b) for a, b in zip(xs, ys)), 4) if xs and ys else 0.0
 
 
-def lm_eval_cmd(task: str, limit: int, port: int) -> list[str]:
-    return ["lm_eval", "--model", "local-completions", "--tasks", task, "--limit", str(limit),
-            "--model_args", f"model=m,base_url=http://127.0.0.1:{port}/v1/completions,num_concurrent=8,tokenized_requests=False"]
+def lm_eval_cmd(task: str, limit: int, port: int, env_rec: dict | None = None, tokenizer: str | None = None) -> list[str]:
+    """lm-eval runs from the engine's own venv (env create puts nothing on the probe's PATH); a container env
+    keeps the bare name."""
+    exe = "lm_eval"
+    if env_rec and (env_rec.get("venv") or env_rec.get("python")):
+        venv = env_rec.get("venv") or str(Path(env_rec["python"]).parent.parent)
+        exe = f"{venv}/bin/lm_eval"
+    return [exe, "--model", "local-completions", "--tasks", task, "--limit", str(limit),
+            "--model_args", f"model=m,base_url=http://127.0.0.1:{port}/v1/completions,num_concurrent=8,tokenized_requests=False"
+            + (f",tokenizer={tokenizer}" if tokenizer else "")]   # the served name `m` is not a repo lm-eval can load
 
 
 def parse_lm_eval(stdout: str) -> float | None:
@@ -125,9 +137,17 @@ def cmd_quality(args) -> int:
     host = execution.resolve_host(args.host)
     cand = execution.with_model_path(cand, args.batch, slug, host)
     base = default_arm(cand)
+    if args.speculative:
+        from amo.verbs.bench import with_spec
+        spec_cand = with_spec(cand, args.batch, slug)
+        if spec_cand is None:
+            return fail(args, f"spec/{cand['id']}.json kept no speculative option; nothing to check", rc=2)
+        cand = {**spec_cand, "id": f"{cand['id']}-spec"}
     greedy = {"prompts": PROMPTS, "max_tokens": args.max_tokens, "repeats": 2}
     port = execution.DEFAULT_PORT
-    while_up = [lm_eval_cmd(args.lm_eval, args.lm_eval_limit, port)] if args.lm_eval else []
+    while_up = [lm_eval_cmd(args.lm_eval, args.lm_eval_limit, port, execution.env_record(host, cand["engine"]),
+                             cand["engine_kwargs"].get("tokenizer") or cand["engine_kwargs"].get("tokenizer_path")
+                             or cand["model"].get("path") or cand["model"].get("repo"))] if args.lm_eval else []
     plan = {"candidate": cand["id"], "default_arm_kwargs": base["engine_kwargs"], "prompts": len(PROMPTS),
             "repeats": 2, "max_tokens": args.max_tokens, "lm_eval": while_up[0] if while_up else None}
     if not args.execute:

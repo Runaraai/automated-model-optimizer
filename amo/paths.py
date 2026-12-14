@@ -53,6 +53,18 @@ def model_dir(batch: str, model: str) -> Path:
     return d
 
 
+def rentals_dir() -> Path:
+    """runs/_rentals/: one folder per held rental (job spec, runara-bench log, rental.json) and hosts.yaml."""
+    d = runs_dir() / "_rentals"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def rentals_hosts_file() -> Path:
+    """Host entries for rentals held open by `hosts hold`; merged into the hosts list, removed by `hosts release`."""
+    return runs_dir() / "_rentals" / "hosts.yaml"
+
+
 def hosts_run_dir() -> Path:
     d = runs_dir() / "_hosts"
     d.mkdir(parents=True, exist_ok=True)

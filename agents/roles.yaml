@@ -25,7 +25,7 @@ intake-analyst:
     kind, params, layer geometry). Use for the resolve, download and intake
     stages of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash, WebFetch
-  model: haiku
+  model: sonnet
 
 fit-planner:
   description: >-
@@ -52,7 +52,7 @@ env-builder:
     free GPUs, disk headroom). Use before any GPU stage of automated-model_optimizer on a
     host.
   tools: Read, Grep, Glob, Bash
-  model: haiku
+  model: sonnet
 
 kernel-selector:
   description: >-
@@ -78,7 +78,7 @@ launch-tester:
     the runara-bench B1 protocol, runs smoke prompts and stops the server. Use
     for the launch stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: haiku
+  model: sonnet
 
 config-tuner:
   description: >-
@@ -94,7 +94,17 @@ benchmarker:
     with a same-session saturation probe and load points at and above
     saturation. Use for the bench stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: haiku
+  model: sonnet
+
+spec-decoder:
+  description: >-
+    Decides speculative decoding for each tuned candidate: native MTP heads,
+    an EAGLE-3 draft trained for the exact model, or n-gram prompt lookup.
+    Measures each against the tuned config per concurrency and keeps one only
+    where it beats the noise floor. Use for the spec stage of
+    automated-model_optimizer.
+  tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
+  model: sonnet
 
 quality-gate:
   description: >-
@@ -110,7 +120,7 @@ catalog-publisher:
     provenance, and prepares (never runs) the seeding command for a human. Use
     for the emit stage of automated-model_optimizer.
   tools: Read, Grep, Glob, Bash
-  model: haiku
+  model: sonnet
 
 verifier:
   description: >-

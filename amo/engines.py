@@ -91,15 +91,30 @@ APP_VERIFIED_VERSIONS = {"vllm": {"0.29.0"}, "sglang": {"0.5.20"}}
 
 # ---- verified from engine source at the pinned versions; measurement-only until the app maps them ----
 VLLM_EXTRA = {
+    # a repo whose tokenizer_config needs remote code can ship a plain tokenizer (Qwen4: tokenizer-compat/)
+    "tokenizer": Flag("--tokenizer", "string"),
+    "language_model_only": Flag("--language-model-only", "boolean"),   # multimodal checkpoint served as text-only
     "enable_eplb": Flag("--enable-eplb", "boolean"),
     "eplb_config": Flag("--eplb-config", "json"),
     "enable_chunked_prefill": Flag("--enable-chunked-prefill", "boolean", negative="--no-enable-chunked-prefill"),
+    # speculative decoding (amo spec): one JSON, e.g. {"method": "eagle3"|"mtp"|"ngram", "num_speculative_tokens": k,
+    # "model": <draft path>}. From vLLM's docs; `spec measure` starts the server, which is the check at the pin.
+    "speculative_config": Flag("--speculative-config", "json"),
 }
 SGLANG_EXTRA = {
+    "tokenizer_path": Flag("--tokenizer-path", "string"),
+    "disable_multimodal": Flag("--disable-multimodal", "boolean"),
     "chunked_prefill_size": Flag("--chunked-prefill-size", "integer"),
     "enable_eplb": Flag("--enable-eplb", "boolean"),
     "ep_num_redundant_experts": Flag("--ep-num-redundant-experts", "integer", allow_zero=True),
     "expert_distribution_recorder_mode": Flag("--expert-distribution-recorder-mode", "string"),
+    # speculative decoding (amo spec), from SGLang's server args docs; checked by starting the server at the pin
+    "speculative_algorithm": Flag("--speculative-algorithm", "string"),          # EAGLE (MTP heads) | EAGLE3 | NGRAM
+    "speculative_draft_model_path": Flag("--speculative-draft-model-path", "string"),
+    "speculative_draft_model_revision": Flag("--speculative-draft-model-revision", "string"),
+    "speculative_num_steps": Flag("--speculative-num-steps", "integer"),
+    "speculative_eagle_topk": Flag("--speculative-eagle-topk", "integer"),
+    "speculative_num_draft_tokens": Flag("--speculative-num-draft-tokens", "integer"),
 }
 TRTLLM = {
     "max_batch_size": Flag("--max_batch_size", "integer"),

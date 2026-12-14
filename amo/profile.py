@@ -16,9 +16,23 @@ Counting rules (norms, biases and rotary tables are ignored; they are <0.1%):
   MoE layer = experts*3*hidden*moe_inter + router hidden*experts + shared FFN
   active    = everything except the unrouted experts: top_k experts per MoE layer
 MTP / next-token-prediction layers are reported separately and excluded from totals.
+
+Block-hybrid models (NemotronH: `layers_block_type` or `hybrid_override_pattern`) have one mixer per block,
+so a "layer" is one of mamba / attention / mlp / moe and each kind is counted only on its own blocks:
+  Mamba-2   = hidden*(2*d_inner + 2*n_groups*state + heads) + conv*(d_inner + 2*n_groups*state) (+ conv bias)
+              + 3*heads (A_log, D, dt_bias) + d_inner (gated norm) + d_inner*hidden,   d_inner = heads*head_dim
+  FFN       = 2 matrices for a non-gated activation (relu2), 3 for gated (silu/swiglu)
+  latent MoE= experts operate in moe_latent_size: expert = m*latent*moe_inter, plus fc1/fc2 latent projections
+              2*hidden*latent; the shared expert and the router act on hidden.
+  MTP       = per next-n layer: eh_proj 2*hidden*hidden + the blocks in mtp_layers_block_type.
+
+Exact counts: when the safetensors headers were read (`intake --tensors`), `tensor_inventory` classifies every
+tensor by name into the same groups and `params.checkpoint` carries the exact stored counts and bytes.
 """
 from __future__ import annotations
 
+import math
+import re
 from typing import Any
 
 KNOWN_ARCH_PREFIXES = (
@@ -26,6 +40,8 @@ KNOWN_ARCH_PREFIXES = (
     "Glm", "GLM", "GptOss", "Gemma", "Phi", "Kimi", "MiniMax", "Ernie", "Hunyuan", "Olmo", "Granite",
     "Nemotron", "Cohere", "Step", "Ling", "Bailing",
 )
+BLOCK_CODES = {"M": "mamba", "*": "attention", "-": "mlp", "E": "moe"}
+NON_GATED_ACTS = {"relu2", "relu_squared", "squared_relu", "gelu", "relu", "gelu_new", "gelu_pytorch_tanh"}
 
 
 def _text_cfg(cfg: dict) -> dict:
@@ -47,10 +63,10 @@ def _first(c: dict, *keys, default=None):
 
 def _family(arch: str, model_type: str) -> str:
     a = (arch + " " + (model_type or "")).lower()
-    for fam in ("qwen3_5", "qwen3next", "qwen3_next", "qwen3", "qwen2", "deepseek", "glm", "gpt_oss", "gptoss", "llama",
+    for fam in ("nemotron_h", "nemotronh", "qwen3_5", "qwen3next", "qwen3_next", "qwen3", "qwen2", "deepseek", "glm", "gpt_oss", "gptoss", "llama",
                 "mixtral", "mistral", "gemma", "phi", "kimi", "minimax", "nemotron", "olmo"):
         if fam in a.replace(" ", ""):
-            return {"gptoss": "gpt_oss", "qwen3next": "qwen3_next"}.get(fam, fam)
+            return {"gptoss": "gpt_oss", "qwen3next": "qwen3_next", "nemotronh": "nemotron_h"}.get(fam, fam)
     return model_type or "unknown"
 
 
@@ -71,9 +87,27 @@ def _quant(c: dict) -> dict | None:
         fmt = m.replace("auto_", "")
     elif m == "compressed-tensors":
         fmt = "compressed-tensors"
-    return {"method": method, "format": fmt or m, "weight_block_size": q.get("weight_block_size"),
-            "bits": q.get("bits"), "group_size": q.get("group_size"),
-            "modules_not_converted": q.get("modules_to_not_convert") or q.get("ignore") or []}
+    out = {"method": method, "format": fmt or m, "weight_block_size": q.get("weight_block_size"),
+           "bits": q.get("bits"), "group_size": q.get("group_size"),
+           "modules_not_converted": q.get("modules_to_not_convert") or q.get("ignore") or []}
+    layers = q.get("quantized_layers")
+    if isinstance(layers, dict) and layers:
+        # ModelOpt MIXED_PRECISION: every quantized module and its algorithm; anything absent stays bf16.
+        per: dict[str, dict[str, int]] = {}
+        for name, spec in layers.items():
+            algo = str((spec or {}).get("quant_algo") or "").lower()
+            g = tensor_group(name + ".weight")
+            per.setdefault(g, {})
+            per[g][algo] = per[g].get(algo, 0) + 1
+        out["group_formats"] = {g: max(c, key=c.get) for g, c in sorted(per.items())}
+        out["group_format_counts"] = per
+        if len(out["modules_not_converted"]) > 50:
+            out["modules_not_converted"] = {"count": len(out["modules_not_converted"]),
+                                            "sample": list(out["modules_not_converted"])[:10]}
+    kvs = q.get("kv_cache_scheme") or ({"num_bits": 8, "type": "float"} if q.get("kv_cache_quant_algo") else None)
+    if isinstance(kvs, dict) and kvs.get("num_bits") == 8:
+        out["kv_cache"] = "fp8"
+    return out
 
 
 def build_profile(cfg: dict, *, safetensors_total_bytes: int | None = None, repo: str | None = None) -> dict:
@@ -85,7 +119,8 @@ def build_profile(cfg: dict, *, safetensors_total_bytes: int | None = None, repo
     notes: list[str] = []
 
     hidden = _first(c, "hidden_size", "d_model", "n_embd")
-    layers = _first(c, "num_hidden_layers", "n_layer", "num_layers")
+    blocks = _block_pattern(c)
+    layers = _first(c, "num_hidden_layers", "n_layer", "num_layers", default=len(blocks) if blocks else None)
     heads = _first(c, "num_attention_heads", "n_head")
     kv = _first(c, "num_key_value_heads", default=heads)
     vocab = _first(c, "vocab_size")
@@ -111,6 +146,9 @@ def build_profile(cfg: dict, *, safetensors_total_bytes: int | None = None, repo
         notes.append(f"cannot compute parameters: missing {missing}")
         prof.update(class_known=False, params=None, attention={"kind": "unknown"}, moe=None)
         return prof
+    if blocks:
+        _block_hybrid(prof, c, blocks, hidden, heads, kv, hd, vocab, tied, notes)
+        return _finish(prof, safetensors_total_bytes)
 
     # ---- layer types --------------------------------------------------------------
     layer_types = c.get("layer_types")
@@ -133,7 +171,7 @@ def build_profile(cfg: dict, *, safetensors_total_bytes: int | None = None, repo
     # ---- attention ----------------------------------------------------------------
     mla = c.get("kv_lora_rank") is not None
     dsa = c.get("index_topk") is not None and c.get("index_n_heads") is not None
-    gate_mult = 2 if c.get("attn_output_gate") else 1
+    gate_mult = 2 if (c.get("attn_output_gate") or c.get("output_gate_type")) else 1
     if mla:
         ql, kl = c.get("q_lora_rank"), c["kv_lora_rank"]
         nope, rope, vd = c["qk_nope_head_dim"], c["qk_rope_head_dim"], c["v_head_dim"]
@@ -218,20 +256,37 @@ def build_profile(cfg: dict, *, safetensors_total_bytes: int | None = None, repo
     prof["moe"] = moe
     prof["is_moe"] = moe is not None
     prof["layer_types"] = {"full": n_full, "sliding": n_sliding, "linear": n_linear}
+    prof["mtp_layers_excluded"] = mtp_layers
     if mtp_layers:
         notes.append(f"{mtp_layers} MTP layer(s) not counted in params.total")
+    if prof["multimodal"]:
+        notes.append("vision/audio tower parameters are not counted; text model only")
+    unknown = [k for k in c if k.startswith(UNMODELLED_PREFIXES)]
+    if unknown:
+        prof["unknown_fields"] = sorted(unknown)
+        notes.append("config fields this geometry does not model (their parameters are missing from params.total "
+                     "unless the safetensors headers were read): " + ", ".join(sorted(unknown)))
+    if not prof["class_known"]:
+        notes.append(f"architecture {arch!r} is not in the known families; geometry read where possible")
+    return _finish(prof, safetensors_total_bytes)
+
+
+UNMODELLED_PREFIXES = ("hc_", "ple_", "ngram", "heads_per_ngram", "split_ngram", "indexer_",
+                       "make_ngram", "per_layer_", "altup", "laurel")
+
+
+def _finish(prof: dict, safetensors_total_bytes: int | None) -> dict:
+    total = prof["params"]["total"]
     if safetensors_total_bytes:
         prof["checkpoint_bytes"] = safetensors_total_bytes
         bpp = _checkpoint_bytes_per_param(prof)
         if bpp:
-            expected = total * bpp
+            expected = total * bpp + (prof["params"].get("mtp") or 0) * _mtp_bpp(prof)
             prof["checkpoint_check"] = {"expected_bytes": int(expected), "actual_bytes": safetensors_total_bytes,
                                         "assumed_bytes_per_param": bpp,
                                         "difference_pct": round(100 * (safetensors_total_bytes - expected) / expected, 2)}
-    if prof["multimodal"]:
-        notes.append("vision/audio tower parameters are not counted; text model only")
-    if not prof["class_known"]:
-        notes.append(f"architecture {arch!r} is not in the known families; geometry read where possible")
+            if prof["params"].get("mtp"):
+                prof["checkpoint_check"]["includes_mtp_params"] = prof["params"]["mtp"]
     return prof
 
 
@@ -241,6 +296,10 @@ def _checkpoint_bytes_per_param(prof: dict) -> float | None:
     if not q:
         return 2.0
     fmt = q.get("format")
+    gf = q.get("group_formats")
+    if gf:
+        g = prof["params"]["groups"]
+        return sum(n * FORMAT_BPP.get(gf.get(k, "bf16"), 2.0) for k, n in g.items()) / prof["params"]["total"]
     if fmt in ("fp8", "fp8_block"):
         g = prof["params"]["groups"]
         quantized = g["attention"] + g["dense_ffn"] + g["experts"] + g["shared_experts"] + g["linear_attention"]
@@ -250,3 +309,270 @@ def _checkpoint_bytes_per_param(prof: dict) -> float | None:
         g = prof["params"]["groups"]
         return (g["experts"] * 0.53125 + (prof["params"]["total"] - g["experts"]) * 2.0) / prof["params"]["total"]
     return None
+
+
+FORMAT_BPP = {"bf16": 2.0, "fp16": 2.0, "fp8": 1.0, "nvfp4": 0.5625, "mxfp4": 0.53125, "w4a8_awq": 0.515625}
+
+
+def _mtp_bpp(prof: dict) -> float:
+    """Stored bytes per MTP parameter: bf16 unless the quantization map names MTP modules."""
+    q = prof.get("quantization") or {}
+    gf = q.get("group_formats") or {}
+    return FORMAT_BPP.get(gf.get("mtp", "bf16"), 2.0) if gf or not q else 2.0
+
+
+# ---- block-hybrid (NemotronH) ----------------------------------------------------------------
+
+def _block_pattern(c: dict) -> list[str] | None:
+    lbt = c.get("layers_block_type")
+    if isinstance(lbt, list) and lbt:
+        return [str(x).lower() for x in lbt]
+    pat = c.get("hybrid_override_pattern")
+    if isinstance(pat, str) and pat:
+        return [BLOCK_CODES.get(ch, f"unknown:{ch}") for ch in pat]
+    return None
+
+
+def _mamba_geometry(c: dict, hidden: int) -> dict:
+    nh = _first(c, "mamba_num_heads")
+    mhd = _first(c, "mamba_head_dim")
+    d_inner = nh * mhd if nh and mhd else int((c.get("expand") or 2) * hidden)
+    if not nh and mhd:
+        nh = d_inner // mhd
+    ng = c.get("n_groups") or 1
+    ds = c.get("ssm_state_size") or 128
+    conv = c.get("conv_kernel") or 4
+    return {"num_heads": nh, "head_dim": mhd, "d_inner": d_inner, "n_groups": ng, "state_size": ds,
+            "conv_kernel": conv, "conv_dim": d_inner + 2 * ng * ds,
+            "ssm_state_dtype": str(c.get("mamba_ssm_cache_dtype") or "float32")}
+
+
+def _block_params(kind: str, c: dict, hidden: int, heads: int, kv: int, hd: int, mg: dict, mats: int) -> dict:
+    """Parameters of one block of `kind`, by group."""
+    if kind == "attention":
+        return {"attention": hidden * heads * hd + 2 * hidden * kv * hd + heads * hd * hidden}
+    if kind == "mamba":
+        di, ng, ds, nh, conv = mg["d_inner"], mg["n_groups"], mg["state_size"], mg["num_heads"], mg["conv_kernel"]
+        n = hidden * (2 * di + 2 * ng * ds + nh) + conv * mg["conv_dim"] + 3 * nh + di + di * hidden
+        if c.get("use_conv_bias", True):
+            n += mg["conv_dim"]
+        return {"mamba": n}
+    if kind == "mlp":
+        return {"dense_ffn": mats * hidden * c["intermediate_size"]}
+    if kind == "moe":
+        E = c["n_routed_experts"]
+        mi = c["moe_intermediate_size"]
+        lat = c.get("moe_latent_size")
+        e_in = lat or hidden
+        sh_i = _first(c, "moe_shared_expert_intermediate_size", "shared_expert_intermediate_size")
+        n_sh = c.get("n_shared_experts") or (1 if sh_i else 0)
+        return {"experts": E * mats * e_in * mi,
+                "shared_experts": n_sh * mats * hidden * (sh_i or mi),
+                "router": hidden * E,
+                "moe_latent_proj": 2 * hidden * lat if lat else 0}
+    raise KeyError(kind)
+
+
+def _block_hybrid(prof: dict, c: dict, blocks: list[str], hidden: int, heads: int, kv: int, hd: int,
+                  vocab: int, tied: bool, notes: list[str]) -> None:
+    ids = {k: [i for i, b in enumerate(blocks) if b == k] for k in ("mamba", "attention", "mlp", "moe")}
+    unknown = sorted({b for b in blocks if b not in ids})
+    act = str(_first(c, "mlp_hidden_act", "hidden_act", default="silu")).lower()
+    mats = 2 if act in NON_GATED_ACTS else 3
+    mg = _mamba_geometry(c, hidden) if ids["mamba"] else None
+    groups = {k: 0 for k in ("embed", "lm_head", "attention", "dsa_indexer", "linear_attention", "mamba",
+                             "dense_ffn", "experts", "shared_experts", "router", "moe_latent_proj")}
+    groups["embed"] = vocab * hidden
+    groups["lm_head"] = 0 if tied else vocab * hidden
+    for kind in ("mamba", "attention", "mlp", "moe"):
+        if not ids[kind]:
+            continue
+        for g, n in _block_params(kind, c, hidden, heads, kv, hd, mg, mats).items():
+            groups[g] += n * len(ids[kind])
+    total = sum(groups.values())
+    moe = None
+    active = total
+    if ids["moe"]:
+        E, k = c["n_routed_experts"], c["num_experts_per_tok"]
+        active = total - groups["experts"] + groups["experts"] * k // E
+        lat = c.get("moe_latent_size")
+        sh_i = _first(c, "moe_shared_expert_intermediate_size", "shared_expert_intermediate_size")
+        moe = {"num_experts": E, "experts_per_token": k, "moe_intermediate_size": c["moe_intermediate_size"],
+               "shared_experts": c.get("n_shared_experts") or (1 if sh_i else 0),
+               "shared_expert_intermediate_size": sh_i, "latent_size": lat, "expert_input_size": lat or hidden,
+               "ffn_matrices": mats, "activation": act,
+               "moe_layers": len(ids["moe"]), "dense_layers": len(ids["mlp"]), "first_dense_layers": 0,
+               "moe_layer_ids": ids["moe"], "dense_layer_ids": ids["mlp"],
+               "n_group": c.get("n_group"), "topk_group": c.get("topk_group"),
+               "routed_scaling_factor": c.get("routed_scaling_factor"),
+               "bytes_per_expert_bf16": mats * (lat or hidden) * c["moe_intermediate_size"] * 2}
+    # MTP / next-n layers: separate, never in params.total
+    n_mtp = c.get("num_nextn_predict_layers") or 0
+    mtp_blocks = c.get("mtp_layers_block_type") or []
+    mtp = 0
+    if n_mtp:
+        per = 2 * hidden * hidden
+        for b in mtp_blocks:
+            if b in ("mamba", "attention", "mlp", "moe"):
+                per += sum(_block_params(b, c, hidden, heads, kv, hd, mg or _mamba_geometry(c, hidden), mats).values())
+        mtp = per * n_mtp
+    attention = {"kind": ("hybrid_mamba_" if ids["mamba"] else "") + ("mha" if kv == heads else "gqa"),
+                 "q_heads": heads, "kv_heads": kv, "head_dim": hd, "full_layers": len(ids["attention"]),
+                 "kv_layers": len(ids["attention"]), "layer_ids": ids}
+    if mg:
+        attention["mamba"] = {"variant": "mamba2", "layers": len(ids["mamba"]), **mg}
+    prof["params"] = {"total": total, "active": active, "non_embedding": total - groups["embed"] - groups["lm_head"],
+                      "groups": groups, "mtp_layers_excluded": n_mtp, "mtp": mtp,
+                      "mtp_blocks": mtp_blocks}
+    prof["attention"] = attention
+    prof["moe"] = moe
+    prof["is_moe"] = moe is not None
+    prof["layer_types"] = {"full": len(ids["attention"]), "sliding": 0, "linear": 0, "mamba": len(ids["mamba"])}
+    prof["block_types"] = {k: len(v) for k, v in ids.items()}
+    prof["mtp_layers_excluded"] = n_mtp
+    if moe:
+        prof["intermediate_size"] = c.get("intermediate_size") if ids["mlp"] else None
+    notes.append(f"block-hybrid: {len(blocks)} blocks = " + ", ".join(f"{len(v)} {k}" for k, v in ids.items() if v)
+                 + f"; each block is one mixer, so KV is held by the {len(ids['attention'])} attention blocks only")
+    if n_mtp:
+        notes.append(f"{n_mtp} MTP layer(s) ({'+'.join(mtp_blocks)}) = {mtp / 1e9:.2f}B params, not in params.total")
+    if unknown:
+        prof["class_known"] = False
+        prof["unknown_fields"] = [f"block type {u}" for u in unknown]
+        notes.append(f"unknown block types {unknown}: their parameters are not counted")
+    if not prof["class_known"]:
+        notes.append(f"architecture {prof['architecture']!r} is not in the known families; geometry read where possible")
+
+
+# ---- exact counts from the safetensors headers ------------------------------------------------
+
+SCALE_SUFFIXES = ("_scale", "_scale_2", "scale_inv", ".scales", ".qzeros", ".g_idx", "_zero_point", "_global_scale")
+_MAMBA = re.compile(r"mixer\.(in_proj|out_proj|conv1d|A_log|D|dt_bias|norm)\b")
+_ROUTER = re.compile(r"(\.gate\.|\.router\.|e_score_correction)")
+
+
+def tensor_group(name: str) -> str:
+    """Profile group for one checkpoint tensor name (digits may be collapsed to N)."""
+    n = name
+    if n.startswith("mtp.") or ".mtp." in n or n.startswith("model.mtp"):
+        return "mtp"
+    if any(t in n for t in ("visual", "vision", "audio", "multi_modal_projector", "mm_projector", "image_newline")):
+        return "vision"
+    if any(t in n for t in ("ngram_embedding", "ple_embedding", "per_layer_embed")):
+        return "per_layer_embedding"
+    if n.startswith("lm_head") or ".lm_head." in n:
+        return "lm_head"
+    if any(t in n for t in ("embed_tokens", "embeddings.", "word_embeddings", ".wte.")) or n.startswith("wte"):
+        return "embed"
+    if "hyper_connection" in n:
+        return "hyper_connections"
+    if "indexer" in n:
+        return "dsa_indexer"
+    if "shared_expert" in n:
+        return "shared_experts"
+    if ".experts." in n:
+        return "experts"
+    if "latent_proj" in n:
+        return "moe_latent_proj"
+    if _ROUTER.search(n):
+        return "router"
+    if "linear_attn" in n:
+        return "linear_attention"
+    if _MAMBA.search(n) or ".mamba." in n:
+        return "mamba"
+    if any(t in n for t in ("self_attn", "attention", "q_proj", "k_proj", "v_proj", "o_proj", "qkv_proj", ".attn.")):
+        return "attention"
+    if any(t in n for t in ("mlp", "feed_forward", "up_proj", "down_proj", "gate_proj", ".fc1", ".fc2")):
+        return "dense_ffn"
+    if "norm" in n:
+        return "norms"
+    return "other"
+
+
+DTYPE_BYTES = {"F64": 8, "F32": 4, "BF16": 2, "F16": 2, "F8_E4M3": 1, "F8_E5M2": 1, "F8_E8M0": 1,
+               "U8": 1, "I8": 1, "I16": 2, "I32": 4, "I64": 8, "BOOL": 1, "F4": 0.5}
+
+
+def collapse(name: str) -> str:
+    """Layer, expert and shard indices -> N (only whole numeric name parts, so conv1d stays conv1d)."""
+    return re.sub(r"(?<=\.)\d+(?=\.|$)|(?<=\.shard_)\d+(?=\.)", "N", name)
+
+
+def tensor_patterns(headers: dict) -> dict:
+    """{name: {dtype, shape}} (raw safetensors headers) -> {pattern: {count, elements, bytes, dtypes}}, digits as N."""
+    out: dict[str, dict] = {}
+    for name, h in headers.items():
+        if name == "__metadata__":
+            continue
+        e = math.prod(h["shape"]) if h["shape"] else 1
+        r = out.setdefault(collapse(name), {"count": 0, "elements": 0, "bytes": 0, "dtypes": []})
+        r["count"] += 1
+        r["elements"] += e
+        r["bytes"] += int(e * DTYPE_BYTES.get(h["dtype"], 0))
+        if h["dtype"] not in r["dtypes"]:
+            r["dtypes"].append(h["dtype"])
+    return dict(sorted(out.items()))
+
+
+def tensor_inventory(patterns: dict, quant_format: str | None = None) -> dict:
+    """Exact parameter and byte counts by group from collapsed safetensors headers.
+
+    Scale/zero-point tensors add bytes but no parameters. Packed 4-bit weights (U8 holding two fp4 values,
+    I32 `qweight` holding eight int4) count their logical parameters. Integer buffers count bytes only."""
+    groups: dict[str, dict] = {}
+    for pat, r in patterns.items():
+        g = tensor_group(pat)
+        rec = groups.setdefault(g, {"params": 0, "bytes": 0})
+        rec["bytes"] += r["bytes"]
+        dts = set(r["dtypes"])
+        if pat.endswith(SCALE_SUFFIXES) or pat.endswith(("k_scale", "v_scale", "input_scale")):
+            continue
+        if dts <= {"U8"} and quant_format in ("nvfp4", "mxfp4"):
+            rec["params"] += 2 * r["elements"]
+        elif dts <= {"I32"} and pat.endswith("qweight"):
+            rec["params"] += 8 * r["elements"]
+        elif dts & {"F64", "F32", "BF16", "F16", "F8_E4M3", "F8_E5M2"}:
+            rec["params"] += r["elements"]
+    total_p = sum(v["params"] for v in groups.values())
+    total_b = sum(v["bytes"] for v in groups.values())
+    side = {k: groups.get(k, {"params": 0, "bytes": 0}) for k in ("mtp", "vision")}
+    return {"groups": dict(sorted(groups.items())), "params_all": total_p, "bytes_all": total_b,
+            "params_text": total_p - side["mtp"]["params"] - side["vision"]["params"],
+            "bytes_text": total_b - side["mtp"]["bytes"] - side["vision"]["bytes"],
+            "params_mtp": side["mtp"]["params"], "bytes_mtp": side["mtp"]["bytes"],
+            "params_vision": side["vision"]["params"], "bytes_vision": side["vision"]["bytes"]}
+
+
+def attach_tensors(prof: dict, patterns: dict, source: str) -> dict:
+    """Put exact counts from the headers next to the geometry counts and say where they differ."""
+    if not prof.get("params"):
+        return prof
+    fmt = (prof.get("quantization") or {}).get("format")
+    inv = tensor_inventory(patterns, fmt)
+    geo = prof["params"]["groups"]
+    g = inv["groups"]
+    moe = prof.get("moe")
+    routed = g.get("experts", {}).get("params", 0)
+    lookup_only = g.get("per_layer_embedding", {}).get("params", 0)
+    active = inv["params_text"] - routed - lookup_only
+    if moe:
+        active += routed * moe["experts_per_token"] // moe["num_experts"]
+    uncounted = {k: v["params"] for k, v in g.items()
+                 if k not in geo and k not in ("mtp", "vision", "norms") and v["params"]}
+    diff = {k: g.get(k, {"params": 0})["params"] - n for k, n in geo.items()
+            if n and abs(g.get(k, {"params": 0})["params"] - n) > 0.01 * n}
+    prof["params"]["checkpoint"] = {
+        "source": source, "total": inv["params_text"], "active": active,
+        "active_rule": "text params - routed experts + top_k/num_experts of them - per-layer n-gram/PLE lookup tables",
+        "mtp": inv["params_mtp"], "vision": inv["params_vision"], "groups": g,
+        "bytes_text": inv["bytes_text"], "bytes_mtp": inv["bytes_mtp"], "bytes_vision": inv["bytes_vision"],
+        "bytes_all": inv["bytes_all"],
+        "groups_not_in_geometry": uncounted, "groups_differing_from_geometry_gt_1pct": diff}
+    gap = inv["params_text"] - prof["params"]["total"]
+    if abs(gap) > 0.01 * prof["params"]["total"]:
+        prof["notes"].append(
+            f"safetensors headers count {inv['params_text'] / 1e9:.2f}B text params vs {prof['params']['total'] / 1e9:.2f}B "
+            f"from the geometry ({gap / 1e9:+.2f}B); not in the geometry: "
+            + (", ".join(f"{k} {v / 1e9:.2f}B" for k, v in uncounted.items()) or "none")
+            + (f"; differing groups: " + ", ".join(f"{k} {v / 1e9:+.2f}B" for k, v in diff.items()) if diff else ""))
+    return prof
