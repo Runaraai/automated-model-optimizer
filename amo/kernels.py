@@ -19,9 +19,10 @@ import re
 from pathlib import Path
 
 from ._compat import read_json, write_json
+from .paths import sibling_dir
 
-LAYER1 = Path("/Users/subhash/layer1")
-APP_SERVING_TS = Path("/Users/subhash/app-runara-ai/convex/lib/optimizerServing.ts")
+LAYER1 = sibling_dir("layer1")
+APP_SERVING_TS = sibling_dir("app-runara-ai") / "convex/lib/optimizerServing.ts"
 FALLBACK_APP_KNOBS = {
     "vllm": {"attention_backend", "moe_backend", "linear_backend", "kv_cache_dtype", "quantization", "dtype", "block_size",
              "max_model_len", "max_num_seqs", "max_num_batched_tokens", "gpu_memory_utilization", "kv_cache_memory_bytes",

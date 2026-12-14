@@ -8,11 +8,12 @@ from amo import balance as BAL
 from amo import candidates as CAND
 from amo import emit as EMIT
 from amo import fit as F
+from amo.paths import sibling_dir
 from amo.profile import build_profile
 from tests.harness import CONFIGS
 
-LAYER4 = Path("/Users/subhash/layer4-m0")
-APP_CATALOG = Path("/Users/subhash/app-runara-ai/data/optimizer/m0-multivendor-catalog.json")
+LAYER4 = sibling_dir("layer4-m0")
+APP_CATALOG = sibling_dir("app-runara-ai") / "data/optimizer/m0-multivendor-catalog.json"
 REAL_RUN = LAYER4 / "results/amd-mi325x-accepted/m0/sglang/olmoe-1b-7b/bf16/chat/capped/run.json"
 
 

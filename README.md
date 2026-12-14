@@ -9,7 +9,7 @@ Status: under construction (2026-12-09).
 
 ## Infrastructure
 
-Repo: `/Users/subhash/automated-model_optimizer` (the package and command are still `onboard`). Every verb
+The package and command are `amo` (`pip install -e .`, or `python3 -m amo`). Every verb
 prints a plan and does nothing real unless `--execute` is given. Global flags (`--batch`, `--model`,
 `--execute`, `--json`) work before or after the verb.
 

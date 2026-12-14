@@ -3,6 +3,7 @@ import os
 import unittest
 from pathlib import Path
 
+from amo.paths import sibling_dir
 from tests.harness import CONFIGS, TempRuns, run
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "batches" / "example.yaml"
@@ -15,7 +16,7 @@ class EndToEnd(unittest.TestCase):
             run("batch", "init", str(EXAMPLE))
             run("--batch", B, "intake", M, "--config", str(CONFIGS / "qwen3-30b-a3b.json"))
             run("--batch", B, "fit", M)
-            src = Path("/Users/subhash/vllm/vllm/model_executor/models/registry.py")
+            src = sibling_dir("vllm") / "vllm/model_executor/models/registry.py"
             if src.exists():
                 run("--batch", B, "support", M, "--from-source")
             else:

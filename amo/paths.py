@@ -35,6 +35,15 @@ def runs_dir() -> Path:
     return Path(env).resolve() if env else repo_root() / "runs"
 
 
+def sibling_dir(name: str) -> Path:
+    """A checkout this repo reads offline (vllm, sglang, layer1, app-runara-ai, layer4-m0),
+    expected as a sibling of the repo root (DESIGN.md's `../<name>`). AMO_<NAME>_DIR (dashes
+    as underscores, upper case) overrides it; a missing checkout is reported by the caller as
+    unknown, never as "unsupported"."""
+    env = os.environ.get(f"AMO_{name.upper().replace('-', '_')}_DIR")
+    return Path(env).resolve() if env else repo_root().parent / name
+
+
 def slug(repo_or_name: str) -> str:
     """'Qwen/Qwen3-30B-A3B' -> 'qwen3-30b-a3b'. Lowercase, the part after the last '/', non-alphanumerics -> '-'."""
     name = repo_or_name.strip().rstrip("/").split("/")[-1].lower()

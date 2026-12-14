@@ -19,6 +19,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from .paths import sibling_dir
+
 ENGINE_PROBES = {
     # (module, attribute or callable) tried in order; the first that imports wins.
     "vllm": {
@@ -135,8 +137,8 @@ def parse_probe(stdout: str, stderr: str = "", rc: int = 0) -> dict:
 # ---- offline pass over local source checkouts ----------------------------------------------
 
 DEFAULT_SOURCES = {
-    "vllm": Path("/Users/subhash/vllm"),
-    "sglang": Path("/Users/subhash/sglang/sglang"),
+    "vllm": sibling_dir("vllm"),
+    "sglang": sibling_dir("sglang") / "sglang",
 }
 
 
@@ -184,6 +186,8 @@ def from_source(arch: str, quant_format: str | None, sources: dict | None = None
                "source_version": _git_describe(root) if root.exists() else None,
                "caveat": "source checkout, not the pinned engine version; confirm with a probe in the env"}
         try:
+            if not root.exists():
+                raise FileNotFoundError(f"no checkout at {root}")
             archs = ra(root)
             ok = arch in archs
             rec.update(supported=ok, refusal=None if ok else f"{arch} not found in the {engine} source registry ({len(archs)} architectures)")

@@ -24,8 +24,9 @@ from pathlib import Path
 
 from ._compat import read_json, write_json
 from .cards import vendor_of
+from .paths import sibling_dir
 
-LAYER4_M0 = Path("/Users/subhash/layer4-m0")
+LAYER4_M0 = sibling_dir("layer4-m0")
 APP_ENGINES = ("vllm", "sglang", "atom", "vllm_tpu", "sgl_jax", "vllm_neuron")
 APP_ARMS = ("default", "default-fp8kv", "capped", "capped-fp8kv", "selected")
 APP_WORKLOADS = ("chat", "rag", "batch", "chat-32k", "rag-32k", "batch-32k")

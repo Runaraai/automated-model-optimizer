@@ -8,10 +8,11 @@ from pathlib import Path
 
 from amo import kernels as K
 from amo import support as SUP
+from amo.paths import sibling_dir
 from amo.profile import build_profile
 from tests.harness import CONFIGS
 
-LAYER1 = Path("/Users/subhash/layer1")
+LAYER1 = sibling_dir("layer1")
 
 
 def prof(name):
