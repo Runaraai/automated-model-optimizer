@@ -240,7 +240,7 @@ const plan = await spawn('coordinator', [
   `Mode: PLAN. Batch file: ${BATCH}. Execute mode: ${EXECUTE ? 'ON' : 'OFF'}.`,
   NOTES,
   SCOPE,
-  'Read the batch, `python3 -m amo hosts list` and `python3 -m amo status --batch <id>`.',
+  'Run `python3 -m amo batch init ' + BATCH + '` first (idempotent: creates runs/<id>/batch.json and any missing state.json, keeps every state.json that already exists). Then read the batch, `python3 -m amo hosts list` and `python3 -m amo status --batch <id>`.',
   'Return every model with its next pending stage, the hosts the batch uses (copy the batch file\'s hosts list exactly: keep every rent:<card> entry even when a rental for it is already held), the budget split (with at least 10 percent reserve and any spend already recorded for this batch), and stop=true only for a reason in your stop conditions.',
 ].join('\n'), { label: 'coordinator:plan', phase: 'Plan', schema: PLAN_SCHEMA })
 

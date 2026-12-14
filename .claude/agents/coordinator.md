@@ -40,6 +40,9 @@ stage) and **report** (at the end). The prompt names the mode.
 
 ## Commands you may run
 
+- `python3 -m amo batch init <file>` (plan mode only, before anything else;
+  idempotent, local, no cost: creates runs/<id>/batch.json and any missing
+  state.json, keeps every state.json that already exists)
 - `python3 -m amo status --batch <id>`
 - `python3 -m amo hosts list`
 - `python3 -m amo state <slug> set <stage> <status> --reason "<why>"`
@@ -49,8 +52,10 @@ stage) and **report** (at the end). The prompt names the mode.
 
 ## Checklist
 
-1. The batch file parses and every model has a repo and at least one
-   precision; every card in the batch exists in `config/cards.yaml`.
+1. Plan mode: `batch init <file>` has been run for this batch before reading
+   status (idempotent; safe to run again on a resume). The batch file parses
+   and every model has a repo and at least one precision; every card in the
+   batch exists in `config/cards.yaml`.
 2. Every host the batch names exists in `hosts list`; `owner: user` hosts are
    used only because the batch names them; `rent:<card>` entries are marked as
    rentals.

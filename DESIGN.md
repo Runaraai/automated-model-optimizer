@@ -65,6 +65,7 @@ JSON under `runs/`, print a one-line summary, and exit non-zero on failure.
 
 | verb | does | writes |
 |---|---|---|
+| `batch validate / init <file>` | validate: parse and check the batch file against config/cards.yaml and the precision/workload/budget keys; init: create runs/<id>/batch.json and one state.json per model (idempotent: existing state is kept) | runs/<b>/batch.json, runs/<b>/<m>/state.json |
 | `hosts list / check <name>` | read hosts.yaml; ssh reachability, GPU probe (nvidia-smi / rocm-smi / neuron-ls), disk, docker | runs/_hosts/<name>.json |
 | `spec plan <model> / measure <model>` | plan: speculative options for the model (MTP heads from profile.json, EAGLE-3 drafts given with --draft and pinned, n-gram) per engine; measure: tuned config vs each option at a concurrency ladder, keep only above the noise floor; needs the quality gate, app gap | runs/<b>/<m>/spec.json, spec/<N>.json |
 | `hosts hold <card> / release <name>` | (hold needs --hours and --min-gpu-ram-gb) rent a card through a detached runara-bench job that idles until released (its max_hours deadline still destroys it), add it as a host while held; release ends the job so runara-bench destroys it and closes the ledger line | runs/_rentals/<name>/, runs/_rentals/hosts.yaml |
