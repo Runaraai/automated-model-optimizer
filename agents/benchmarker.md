@@ -22,7 +22,9 @@ Produces the request-level measurements the catalog option is built from.
 ## Commands you may run
 
 - `python3 -m amo bench <slug> --candidate <N> --host <host>` (add
-  `--execute` only in execute mode)
+  `--execute` only in execute mode; add `--sync-code` the first time this
+  batch runs on this host, or any time the run fails with `RUNARA_STATE=
+  missing-code` -- it copies layer4-m0, layer2 and layer3 onto the host)
 - `python3 -m amo state <slug> set <stage> <status> --reason "<why>"`
 - `python3 -m amo status --batch <id>`
 
@@ -50,6 +52,13 @@ Produces the request-level measurements the catalog option is built from.
 
 - State the arm x workload x point count, minutes per point and the ceiling
   first. Cut workloads before cutting requests near the knee.
+- The open-loop phase needs at least 1000 requests per point across 5 points;
+  for a large dense model at low per-request throughput this can run well
+  past an hour per arm. When the prompt explicitly asks for a bounded or
+  mechanics-only run (proving the pipeline works, not a trustworthy catalog
+  number), pass `--no-open-loop`, which keeps only the closed-loop ladder.
+  Never drop it silently otherwise: a bench result without the open-loop
+  points is not a catalog-grade measurement.
 
 ## Pitfalls from this programme
 

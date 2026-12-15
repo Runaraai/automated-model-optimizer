@@ -34,8 +34,12 @@ and own host hygiene for the lane.
 
 1. `hosts check` passes: ssh works, the GPU model and memory per GPU match the
    card the lane expects, the GPU count is at least what the candidates need.
-2. No other inference server is running on the GPUs and GPU memory is free; if
-   something is running on a host you do not own, stop and report.
+2. No other inference server is running on the GPUs and GPU memory is free.
+   A process whose command line names this same batch's run path (an earlier
+   lane's launch/tune/bench that was interrupted, e.g. by a stopped workflow)
+   is this lane's own leftover: stop it yourself and note it as a finding, do
+   not escalate. A process that names a different batch, or nothing of ours
+   at all, is someone else's work: stop and report, never touch it.
 3. Disk free covers the lane's model downloads plus images with 20 percent
    headroom.
 4. Each engine env uses a pin that `versions verify` marked verified in this

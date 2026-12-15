@@ -20,9 +20,11 @@ BARE_PYTHON_AMO = re.compile(r"(?<![\w.])python(?!3)[ \t]+-m[ \t]+amo\b")
 
 
 def tracked_text_files() -> list[Path]:
+    """Every git-tracked text file except this one -- its own docstring and assert messages have
+    to describe the two banned patterns, so it would otherwise flag itself."""
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True)
     paths = [ROOT / p for p in out.stdout.splitlines() if p]
-    return [p for p in paths if p.is_file() and (p.suffix in TEXT_SUFFIXES)]
+    return [p for p in paths if p.is_file() and p.suffix in TEXT_SUFFIXES and p.resolve() != Path(__file__).resolve()]
 
 
 def _grep(files: list[Path], pattern: re.Pattern) -> list[str]:

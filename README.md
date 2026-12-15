@@ -23,6 +23,9 @@ python3 -m pytest          # no network, no GPU needed
 - Hugging Face token: `export HF_TOKEN=...`, else put it in `~/.config/amo/hf_token` (0600), else
   public repos only. Never on a command line, in a log or in a JSON file.
 - Renting GPUs goes through `runara-bench`, which has its own spend cap and rental deadlines.
+- `bench` reads `../layer4-m0`, `../layer2` and `../layer3` as siblings of this repo (see
+  `amo.paths.sibling_dir()`). If your checkout of the M0 harness is locally named something
+  else (e.g. `layer4`), either symlink it to `../layer4-m0` or set `AMO_LAYER4_M0_DIR`.
 
 ## 3. Run a whole batch with the agent workflow (the normal way)
 
