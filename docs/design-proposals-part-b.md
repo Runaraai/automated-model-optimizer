@@ -2,7 +2,7 @@
 
 Not yet folded into [DESIGN.md](../DESIGN.md). The coordinator merges them. Each
 proposal says what to change and why, with the evidence found while building
-the analysis core in `/Users/subhash/automated-model_optimizer`.
+the analysis core in this repo.
 
 ## 1. Layer 1 sweep files are JSON, one per unit
 
