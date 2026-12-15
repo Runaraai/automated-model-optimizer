@@ -7,37 +7,80 @@ measured optimizer catalog. See [DESIGN.md](DESIGN.md) for the contract.
 
 Status: under construction (2026-12-09).
 
-## Infrastructure
-
-The package and command are `amo` (`pip install -e .`, or `python3 -m amo`). Every verb
-prints a plan and does nothing real unless `--execute` is given. Global flags (`--batch`, `--model`,
-`--execute`, `--json`) work before or after the verb.
+## 1. Install
 
 ```bash
-python3 -m amo versions list                    # engine pins per vendor, verified or not
-python3 -m amo versions verify                  # does each pinned image/wheel exist? (registry HTTP, no pull)
-python3 -m amo hosts list                       # hosts/hosts.yaml (gitignored; key PATHS only)
-python3 -m amo hosts check h100-a --execute     # ssh + GPU/disk/runtime probe (owner: user hosts need --i-own-this-check)
-python3 -m amo hosts rent nvidia-h100-80gb-hbm3 --hours 1   # runara-bench dry run: offer + worst case
-python3 -m amo hosts hold nvidia-h100-80gb-hbm3 --hours 3 --min-gpu-ram-gb 79 --execute   # rent and keep as a host
-python3 -m amo hosts release <name> --execute   # destroy it (runara-bench's max_hours deadline is the backstop)
-
-python3 -m amo --batch B hf resolve Qwen/Qwen3-30B-A3B      # pinned sha, files, sizes, gating -> runs/B/<slug>/hf.json
-python3 -m amo --batch B hf download Qwen/Qwen3-30B-A3B --host h100-a --execute   # downloads ON the host
-python3 -m amo env create vllm --vendor nvidia --host h100-a --execute            # pull/build + smoke import
-
-python3 -m amo --batch B launch qwen3-30b-a3b --candidate c0 --host h100-a --execute   # start-up phases + smoke
-python3 -m amo --batch B tune    qwen3-30b-a3b --candidate c0 --host h100-a --execute  # successive-halving knob search
-python3 -m amo --batch B bench   qwen3-30b-a3b --candidate c0 --host h100-a --execute  # baseline / engine-default / optimised ladder
-python3 -m amo --batch B quality qwen3-30b-a3b --candidate c0 --host h100-a --execute  # greedy agreement vs default arm
+git clone <this repo> && cd automated-model-optimizer
+pip install -e .          # gives you the `amo` command; or always run `python3 -m amo`, never bare `python`
+python3 -m pytest          # no network, no GPU needed
 ```
 
-- **Hugging Face token:** env `HF_TOKEN`, else `~/.config/amo/hf_token`, else public repos only. It is
-  sent to the Hub as a header, to a remote host over ssh stdin (into a 0600 file deleted on exit), never on a
-  command line, in a log or in a JSON file. A gated repo the token cannot read is `blocked: token lacks gated access`.
-- **Owner rule:** hosts marked `owner: user` are someone's own billed boxes. Nothing runs on them without
-  `--allow-users-box` / `--i-own-this-check`.
-- **Candidate format** (what `launch`/`tune`/`bench`/`quality` read from `runs/B/<slug>/candidates.json`):
+## 2. Configure
+
+- Copy `hosts/hosts.example.yaml` to `hosts/hosts.yaml` (gitignored) and fill in each box's real
+  ssh host/port/user/key_path. A box you rent yourself and hand to this repo (as opposed to one
+  rented through `runara-bench`) gets `owner: user` — see the Owner rule below.
+- Hugging Face token: `export HF_TOKEN=...`, else put it in `~/.config/amo/hf_token` (0600), else
+  public repos only. Never on a command line, in a log or in a JSON file.
+- Renting GPUs goes through `runara-bench`, which has its own spend cap and rental deadlines.
+
+## 3. Run a whole batch with the agent workflow (the normal way)
+
+Describe the batch (models, cards, engines, budget, hosts) in `batches/<id>.yaml` — see
+`batches/example.yaml`. Then, in Claude Code:
+
+```
+Workflow({name: "onboard-batch", args: {batch: "batches/<id>.yaml"}})
+```
+
+This is a **dry run by default** — nothing is spent until you add `"execute": true`. The
+`coordinator` plans hosts and budget; chunks of models are analysed in parallel (resolve,
+intake, fit, support, kernels, candidates); each GPU stage (env, download, launch, tune, spec,
+bench, quality) runs one model at a time per host, with its own specialised subagent
+(`launch-tester`, `config-tuner`, `spec-decoder`, `benchmarker`, `quality-gate`, ...); a
+`verifier` adversarially checks every number against its run file before it is trusted; and
+`catalog-publisher` emits options for the app's measured optimizer catalog. Rerun with the same
+args to resume — every stage checks `amo status --batch <id>` first and skips what is already
+done, so a partial or interrupted run is safe to continue.
+
+Pass `notes` in `args` for anything you've already decided and don't want asked again (a
+specific host to use instead of renting, a workload/concurrency ladder, an engine to skip and
+why) — it's handed to every subagent verbatim.
+
+## 4. Or onboard one model by hand
+
+```bash
+python3 -m amo batch init batches/<id>.yaml        # creates runs/<id>/ and one state.json per model (idempotent)
+python3 -m amo --batch <id> hf resolve <repo>       # pinned sha, files, gating -> hf.json
+python3 -m amo --batch <id> intake <slug>           # model profile: family, dense/MoE, attention, layer geometry
+python3 -m amo --batch <id> fit <slug>              # what fits on which card and parallelism -> fit.json
+python3 -m amo --batch <id> support <slug> --from-source   # offline engine-support pass -> support.json
+python3 -m amo --batch <id> kernels <slug>          # Layer 1 coverage, sweep requests, flags -> kernels.json
+python3 -m amo --batch <id> candidates <slug>       # pruned candidate configs -> candidates.json
+
+python3 -m amo --batch <id> hf download <repo> --host <host> --execute   # downloads ON the host
+python3 -m amo env create vllm --vendor nvidia --host <host> --execute  # pull/build + smoke import
+
+python3 -m amo --batch <id> launch  <slug> --candidate <N> --host <host> --execute   # start-up phases + smoke
+python3 -m amo --batch <id> tune    <slug> --candidate <N> --host <host> --execute   # successive-halving knob search
+python3 -m amo --batch <id> spec    <slug> --candidate <N> --host <host> --execute   # MTP / EAGLE-3 / n-gram, vs the tuned config
+python3 -m amo --batch <id> bench   <slug> --candidate <N> --host <host> --execute \
+    --workloads isl1024-osl8192,isl8192-osl1024 --ladder 32,64    # or a preset: chat, rag, batch, rag-32k
+python3 -m amo --batch <id> quality <slug> --candidate <N> --host <host> --execute   # greedy agreement vs default arm
+```
+
+Every verb that spends money or GPU time requires `--execute`; without it, it only prints its
+plan. State only ever moves through `amo state <slug> set <stage> <status> --reason "..."` — an
+agent (or you) never hand-edits a result file; `amo status --batch <id>` prints the table.
+
+## Rules to know
+
+- **Owner rule:** hosts marked `owner: user` in `hosts.yaml` are someone's own billed box, not a
+  `runara-bench` rental. Nothing runs on them without `--allow-users-box` (`--i-own-this-check`
+  for the read-only `hosts check`).
+- Rent only with `amo hosts hold ... --execute`, release with `amo hosts release <name> --execute`.
+- Don't commit `hosts/hosts.yaml` or `runs/`.
+- **Candidate format** (what `launch`/`tune`/`bench`/`quality` read from `runs/<id>/<slug>/candidates.json`):
   documented at the top of `amo/engines.py`. Unknown `engine_kwargs` are errors, never dropped.
 - **Engine flags:** vLLM and SGLang tables are ported from the app's `convex/lib/optimizerServing.ts`; extra
   flags (EPLB, chunked prefill, TRT-LLM, ATOM) were checked against each engine's source at the pinned version.
