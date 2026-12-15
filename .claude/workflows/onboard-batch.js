@@ -217,7 +217,7 @@ function stageText(role, stage, slugs, extra) {
     extra || '',
     NOTES,
     SCOPE,
-    `Before each model, run \`python3 -m amo status --batch ${batchId}\`. A stage already done: report it done with its existing outputs and do not redo it. A model whose earlier stages are not done or skipped: report it blocked with that reason.`,
+    `Before each model, run \`python3 -m amo status --batch ${batchId}\`. For resolve through candidates (no candidate list): a stage already done is reported done with its existing outputs, never redone. For launch, tune, spec, bench, quality (you are given specific candidate ids): the model's own stage status saying "done" means at least one assigned candidate was processed before, NOT that every id in this prompt's candidate list was -- check runs/${batchId}/<slug>/<stage>/<id>.json per candidate id you were given here; skip only an id that already has one, and run every id that does not, even though the model's stage already shows done (this is how a later schedule adds an untried candidate, e.g. an untried kv_cache_dtype, without redoing the ones already measured). A model whose earlier stages are not done or skipped: report it blocked with that reason.`,
     'Return one results entry per model per stage you handled, plus human_actions and any checklist items you could not tick.',
   ].join('\n')
 }
@@ -305,6 +305,7 @@ const schedule = await spawn('coordinator', [
   'Read each model\'s candidates.json and fit.json and `python3 -m amo status`.',
   'Build lanes: one per owned host the batch names, plus one single "rent" lane (rental: true) covering every rent:<card> entry; the workflow rents those cards one at a time with `hosts hold` and releases each after quality.',
   'Order models in a lane so each engine is created once. Leave out models with zero candidates (not_scheduled, with the reason).',
+  'Candidate selection is yours to make, not whatever a human already launched by hand: for each engine on a card, include BOTH kv_cache_dtype variants of the model\'s chosen precision when candidates.json has both (kv-cache quantization is a measured lever like engine choice, never picked by assumption or left untried). If budget forces a cut, cut a whole candidate (state why in human_actions), never silently narrow every engine to one kv dtype without saying so.',
   `Batch budget left for GPU work: $${batchCeiling().toFixed(2)}; per model: $${budget.usd_per_model}. Give each model an est_usd.`,
   'List models whose quality stage is already done (from an earlier run) in ready_to_emit.',
 ].join('\n'), { label: 'coordinator:schedule', phase: 'Schedule', schema: SCHEDULE_SCHEMA })
