@@ -72,7 +72,14 @@ These rules come from DESIGN.md. They apply to every role.
    own error text, verbatim, not as a skip.
 2. **State changes only through the CLI.** Use
    `python3 -m amo state <slug> set <stage> <status> --reason "<why>"`.
-   Never edit files under `runs/`, `config/`, `hosts/` or the code by hand.
+   Never edit files under `runs/`, `config/`, `hosts/` or the code by hand --
+   including with Bash (`sed`, a heredoc, `python3 -c "...open(...,'w')..."`,
+   or any other shell trick that writes a tracked file). This holds even when
+   you can see exactly what line would fix a real gap in your own stage: write
+   it up as a finding and a human_actions entry instead, with the file and
+   line, and let the operator make and review the change. An unreviewed code
+   edit from inside a stage is exactly what this rule exists to prevent, no
+   matter how small or clearly correct it looks from inside that stage.
    `skipped` and `blocked` always carry a reason.
 3. **Dry run by default.** Anything that spends money or GPU time runs without
    `--execute` unless the prompt says execute mode is on AND you have stated

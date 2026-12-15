@@ -161,7 +161,19 @@ def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = 
                     continue
                 o["vendor"] = vendor_of(o["card"])
                 real = src.resolve()
-                o["provenance"] = {"run": str(real.relative_to(run_dir.resolve())), "sha256": sha256(real)}
+                real_data = read_json(real) or {}
+                o["provenance"] = {"run": str(real.relative_to(run_dir.resolve())), "sha256": sha256(real),
+                                    "host": real_data.get("host")}
+                total_requests = sum((p.get("requests_ok") or 0) + (p.get("requests_failed") or 0) for p in o.get("points") or [])
+                if total_requests and total_requests < 1000:
+                    o["notes"].append(
+                        f"only {total_requests} request(s) measured across {len(o.get('points') or [])} point(s) "
+                        f"(bench/{cid}.json): below the benchmarker role's own 1000-request floor for a "
+                        f"trustworthy throughput/p99 number -- this is a bounded mechanics-test measurement, not "
+                        f"catalog-grade, and the same launch command has been observed to report different "
+                        f"output_tok_per_s at different request counts in this batch's own bench files; treat the "
+                        f"points above as approximate, not a stable production figure, until a full saturation "
+                        f"ladder is run")
                 if hf and hf.get("revision"):
                     o["repository"], o["revision"] = hf.get("repo"), hf["revision"]
                     o["notes"].append(f"launch assumes the checkpoint is already downloaded locally at this "
