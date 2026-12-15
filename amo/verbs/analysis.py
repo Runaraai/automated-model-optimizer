@@ -47,6 +47,7 @@ def register(sub) -> None:
     p.add_argument("--host", help="run the registry probe on this host (inside the engine env)")
     p.add_argument("--engine", help="engine to probe on --host")
     p.add_argument("--print-probe", action="store_true", help="print the probe command and exit")
+    p.add_argument("--allow-users-box", action="store_true", help="permit a host marked owner: user")
     p.set_defaults(func=run_support)
 
     p = sub.add_parser("kernels", help="Layer 1 coverage, missing-cell sweep files, winners -> engine flags")
@@ -186,8 +187,17 @@ def run_support(args) -> int:
     if args.from_source:
         recs = SUP.from_source(arch, qf)
     elif args.host and args.engine:
-        from .. import remote  # PART A
-        r = remote.run(args.host, SUP.probe_command(args.engine, arch, qf), timeout_s=600)
+        from .. import execution, remote  # PART A
+        host = execution.resolve_host(args.host)
+        env_rec = execution.env_record(host, args.engine)
+        if env_rec is None or not env_rec.get("ok"):
+            raise SystemExit(f"no working env for {args.engine} on {host.name}: run `env create {args.engine}` first")
+        if env_rec.get("runtime") in ("docker", "podman"):
+            raise SystemExit(f"support --host does not yet probe inside a {env_rec['runtime']} env "
+                              f"({args.engine} on {host.name}); use --from-source or probe by hand")
+        python = env_rec.get("python") or f"{env_rec['venv'].rstrip('/')}/bin/python"
+        r = remote.run(args.host, SUP.probe_command(args.engine, arch, qf, python=python), timeout_s=600,
+                        allow_users_box=args.allow_users_box)
         rec = SUP.parse_probe(r.stdout, r.stderr, r.rc)
         rec.update(engine=args.engine, arch=arch, host=args.host)
         recs = [rec]

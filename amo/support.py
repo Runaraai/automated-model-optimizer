@@ -89,11 +89,13 @@ def probe_script(engine: str) -> str:
     return _PROBE_TEMPLATE
 
 
-def probe_command(engine: str, arch: str, quant: str | None) -> str:
-    """Shell command to run on the host inside the engine env (python resolved by PART A's env)."""
+def probe_command(engine: str, arch: str, quant: str | None, python: str = "python3") -> str:
+    """Shell command to run on the host inside the engine env: `python` is the engine env's own interpreter
+    (its venv python, or the system python3 inside a container already built with the engine), resolved by
+    the caller from runs/_envs/<host>/<engine>.json (env create) -- never the host's bare system python."""
     spec = {"engine": engine, "arch": arch, "quant_requested": quant, **ENGINE_PROBES[engine]}
     import shlex
-    return f"python3 - {shlex.quote(json.dumps(spec))} <<'AMO_PY'\n{probe_script(engine)}\nAMO_PY\n"
+    return f"{shlex.quote(python)} - {shlex.quote(json.dumps(spec))} <<'AMO_PY'\n{probe_script(engine)}\nAMO_PY\n"
 
 
 QUANT_ALIASES = {
