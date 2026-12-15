@@ -79,8 +79,8 @@ agent (or you) never hand-edits a result file; `amo status --batch <id>` prints 
 ## Rules to know
 
 - **Owner rule:** hosts marked `owner: user` in `hosts.yaml` are someone's own billed box, not a
-  `runara-bench` rental. Nothing runs on them without `--allow-users-box` (`--i-own-this-check`
-  for the read-only `hosts check`).
+  `runara-bench` rental. Nothing runs on them without `--allow-users-box` -- every verb, including
+  the read-only `hosts check`, takes the same flag name.
 - Rent only with `amo hosts hold ... --execute`, release with `amo hosts release <name> --execute`.
 - Don't commit `hosts/hosts.yaml` or `runs/`.
 - **Candidate format** (what `launch`/`tune`/`bench`/`quality` read from `runs/<id>/<slug>/candidates.json`):

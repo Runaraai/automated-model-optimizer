@@ -25,7 +25,11 @@ and own host hygiene for the lane.
 ## Commands you may run
 
 - `python3 -m amo hosts list`
-- `python3 -m amo hosts check <host>`
+- `python3 -m amo hosts check <host>` (every verb takes the same
+  `--allow-users-box` for a host marked `owner: user` in `hosts.yaml` --
+  `hosts check` is no exception; passing the wrong or no flag gets a plain
+  refusal (rc 2), not a host-unreachable error, so check the message before
+  reporting the host blocked)
 - `python3 -m amo versions verify`
 - `python3 -m amo env create <engine> --vendor <vendor> --host <host>` (add
   `--execute` only in execute mode)

@@ -85,8 +85,9 @@ def register(sub):
     ls.set_defaults(fn=cmd_list)
     c = hs.add_parser("check", help="ssh reachability, GPU probe, disk and container runtime")
     c.add_argument("name")
-    c.add_argument("--i-own-this-check", action="store_true", dest="own_check",
-                   help="allow probing a host marked owner: user (read-only commands only)")
+    c.add_argument("--allow-users-box", action="store_true",
+                   help="allow probing a host marked owner: user (read-only commands only); "
+                        "the same flag every other verb uses for this")
     c.add_argument("--timeout", type=float, default=60)
     c.set_defaults(fn=cmd_check)
     r = hs.add_parser("rent", help="plan a runara-bench rental for a card (dry run only)")
@@ -175,15 +176,15 @@ def parse_probe(stdout: str) -> dict:
 
 def cmd_check(args) -> int:
     host = hostsfile.get(args.name)
-    if host.is_users_box and not args.own_check:
+    if host.is_users_box and not args.allow_users_box:
         return fail(args, f"refused: {host.name} is owner: user (someone's own billed box). "
-                          f"Pass --i-own-this-check only with the owner's permission.", rc=2)
+                          f"Pass --allow-users-box only with the owner's permission.", rc=2)
     script = PROBE.replace("{workdir}", shlex.quote(host.workdir)).replace("{hf_cache}", shlex.quote(host.hf_cache))
     if not args.execute:
         print(f"# DRY RUN: would run on {host.name} ({'local' if host.is_local else host.ssh_target()}):")
         print(script)
         return 0
-    res = remote.run(host, script, timeout_s=args.timeout, allow_users_box=args.own_check)
+    res = remote.run(host, script, timeout_s=args.timeout, allow_users_box=args.allow_users_box)
     info = parse_probe(res.stdout)
     rec = {"host": host.name, "reachable": res.state == "probed", "rc": res.rc, "duration_s": round(res.duration_s, 2),
            "probe": info, "stderr_tail": res.stderr[-400:]}

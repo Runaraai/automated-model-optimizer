@@ -336,7 +336,8 @@ async function measureOn(lane, hostName, card, prepare) {
   const where = `host ${hostName}${card ? ` (card ${card}; only candidates on this card)` : ''}`
 
   const env = record(await spawn('env-builder', stageText('env-builder', 'hosts check, env create', slugs,
-    `${prepare}Then \`hosts check ${hostName} --execute\` and \`env create\` for each engine on ${hostName}. Engines: ${lane.engines.join(', ')}. ` +
+    `${prepare}Then \`hosts check ${hostName} --execute --allow-users-box\` and \`env create\` for each engine on ${hostName}. Engines: ${lane.engines.join(', ')}. ` +
+    `--allow-users-box is harmless and required on an owner:user host (hosts.yaml) -- every amo verb, hosts check included, takes that same flag name; pass it here regardless of this host's owner field. ` +
     `Report one results entry with stage "hosts check" and one per engine with stage "env create:<engine>". Ceiling for this step: $${Math.min(batchCeiling(), 25).toFixed(2)}.`),
   { label: `env-builder:${hostName}`, phase: ph, schema: STAGE_SCHEMA }))
   const envRows = env ? env.results : []

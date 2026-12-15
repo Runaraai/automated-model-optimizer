@@ -67,7 +67,7 @@ def test_example_hosts_file_is_valid():
 def test_hosts_check_refuses_users_box(fake, capsys):
     rc = cli.main(["hosts", "check", "usersbox", "--execute"])
     assert rc == 2 and fake.calls == []
-    rc = cli.main(["hosts", "check", "usersbox", "--execute", "--i-own-this-check"])
+    rc = cli.main(["hosts", "check", "usersbox", "--execute", "--allow-users-box"])
     assert fake.calls and fake.calls[0][1] == "usersbox"
 
 
