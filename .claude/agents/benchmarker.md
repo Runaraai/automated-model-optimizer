@@ -48,6 +48,14 @@ Produces the request-level measurements the catalog option is built from.
    from another host or session.
 6. Failures per point are counted, and a point with failures above 1 percent
    is marked.
+7. A written comparison between two candidates (e.g. bf16 vs fp8 KV, or two
+   engines) names the exact two bench files it is reading, and only compares
+   arms from those files with the same request count and the same session
+   (both run back-to-back in this call, not one from an earlier run). Never
+   compare a point from an old session against a point from a new one, and
+   never report "no number exists" for a candidate without checking every
+   bench file for that slug first, including ones written by an earlier
+   workflow run.
 
 ## Stop and escalate
 

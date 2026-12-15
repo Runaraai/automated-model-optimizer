@@ -147,11 +147,27 @@ def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = 
                 if not run.exists() and o["arm"] in ("capped", "capped-fp8kv"):
                     run = run.parent / "selected"     # layer4-m0 relabels a selected run that forced no kernel
                 src = run / "run.json" if (run / "run.json").exists() else run / "failed.json"
+                if o["engine"] != cand["engine"]:
+                    # `baseline` is always run with vLLM defaults as a cross-engine reference point (see
+                    # bench.py), whatever engine the candidate itself tests. Its run.json therefore sits
+                    # under a different engine's directory than the candidate's own -- that is deliberate
+                    # harness design, not a deployable option for this candidate, and must never be
+                    # emitted or refused as if it were one.
+                    refused.append({"candidate": cid, "card": o.get("card"), "engine": o["engine"], "arm": o["arm"],
+                                    "workload": o.get("workload"),
+                                    "reason": f"this arm ran on {o['engine']} as the harness's cross-engine "
+                                              f"baseline reference; candidate {cid} is {cand['engine']}, not a "
+                                              f"deployable {o['engine']} option"})
+                    continue
                 o["vendor"] = vendor_of(o["card"])
                 real = src.resolve()
                 o["provenance"] = {"run": str(real.relative_to(run_dir.resolve())), "sha256": sha256(real)}
                 if hf and hf.get("revision"):
                     o["repository"], o["revision"] = hf.get("repo"), hf["revision"]
+                    o["notes"].append(f"launch assumes the checkpoint is already downloaded locally at this "
+                                       f"revision; to reproduce elsewhere, download {o['repository']} at "
+                                       f"revision {o['revision']} first (the launch command itself carries no "
+                                       f"--revision flag because it points at that local copy, not the hub)")
                 if o["model"] != model_slug:
                     o["notes"].append(f"model directory {o['model']!r} differs from amo slug {model_slug!r}")
                 errs = app_validate(o, tgt)

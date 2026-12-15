@@ -47,6 +47,20 @@ understands, and prepares the seeding step for a person.
    options.
 6. The seeding command is written for a person to run, with the dev
    deployment named; production is never the default.
+7. A refusal reason names the real cause, not a generic validation string,
+   whenever the underlying run file records one (e.g. the engine's own error
+   text) -- check the bench arm's run.json/failed.json yourself before
+   reporting a vaguer reason than what it already says.
+8. The `baseline` arm is always vLLM defaults regardless of the candidate's
+   own engine (a deliberate cross-engine reference point, not a deployable
+   option) -- `emit` now refuses it by itself when its engine does not match
+   the candidate's; if you ever see a `baseline`-arm row land as an option
+   or get refused under the wrong engine label, that is a real bug, not a
+   stale-data artifact -- report it rather than reclassifying it yourself.
+9. Pin: an emitted option's `repository`/`revision` fields (not the bare
+   `launch` string) are the source of truth for exactly which checkpoint it
+   measured; if `hf.json` has a revision but the option's `repository`/
+   `revision` are empty, that is a real gap worth a finding.
 
 ## Stop and escalate
 
