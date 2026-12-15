@@ -10,19 +10,25 @@ models:
         repo: Qwen/Qwen3-32B-FP8      # Qwen's own FP8 checkpoint (block fp8), 34.3 GB
         revision: aa55da1ecc13        # short sha seen 2026-12-09; `hf resolve` pins the full one
 cards:
-  - nvidia-h100-80gb-hbm3                                # no Layer 1 lookup yet: kernels stage will request a sweep or stay on engine defaults
   - nvidia-rtx-pro-6000-blackwell-server-edition         # Layer 1 lookup exists
 engines:
-  nvidia: [vllm, sglang, trtllm]
+  nvidia: [vllm, sglang]
 workloads: [chat, rag]
 budget:
   usd_total: 200
   usd_per_model: 200
   gpu_hours_per_model: 30
 hosts:
-  - rent:nvidia-h100-80gb-hbm3
-  - rent:nvidia-rtx-pro-6000-blackwell-server-edition
+  - rtx6000-manual
 notes: >
   Dense GQA (64 q heads, 8 kv heads, 64 layers, hidden 5120), 65.5 GB bf16,
   KV 256 KB/token bf16. balance stage is skipped (dense). AMD is not in this
   batch: no AMD host is available on Vast; add one to hosts.yaml to include it.
+  2026-12-14: scoped to a single user-provided RTX PRO 6000 (hosts.yaml:
+  rtx6000-manual, owner: user) instead of renting H100 + RTX PRO 6000 through
+  runara-bench. trtllm dropped from engines: tensorrt_llm==1.3.0rc16's own
+  pinned torch (<=2.11.0a0) conflicts with its own cuda-python>=13 requirement
+  on PyPI as of 2026-12-14 (uv resolver failure, reproduced on rtx6000-manual);
+  the non-rc 1.3.0 pin needs the NGC image's own torch build and cannot
+  install in a plain venv at all (see config/versions.yaml). Re-add trtllm
+  once rented WITH the NGC image and adopted via `env create --adopt`.
