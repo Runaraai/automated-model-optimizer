@@ -15,8 +15,9 @@ memory. Then open-loop points for the planner at 25/60/90/100/110 % of the best 
 requests at >= 90 %).
 
 Measurement reuses layer4-m0's Server/workloads/client/metrics through remote_scripts/ladder.py, run inside each
-arm's engine environment (runs/_envs/<host>/<engine>.json from `env create`). layer4-m0 and layer2 must be on the
-host under {workdir} (`--sync-code` copies their code, no results/). layer4-m0's Server has no TRT-LLM engine,
+arm's engine environment (runs/_envs/<host>/<engine>.json from `env create`). layer4-m0, layer2 and layer3 must be
+on the host under {workdir} (`--sync-code` copies their code, no results/) -- layer4-m0's Server unconditionally
+imports layer3 (CheckpointCacheEvictor), so it is as required as layer2. layer4-m0's Server has no TRT-LLM engine,
 so a trtllm arm starts `trtllm-serve` itself (ladder.py CmdServer) and drives it with the same client.
 Baseline and engine-default arms run on the SAME GPU count as the optimised candidate (TP over all of them),
 so a DP x2 or TP x2 candidate is compared at equal GPUs; run.json records `gpus`, `host` and `session_id`.
@@ -40,15 +41,15 @@ from . import fail, out
 LADDER = (1, 4, 16, 32, 64, 128, 256)
 WORKLOADS = ("chat", "rag", "batch")
 OPEN_FRACTIONS = (0.25, 0.60, 0.90, 1.00, 1.10)
-LAYERS_ROOT = Path.home()
 # Synced as committed trees (git archive), not working trees: a checkout on a feature branch must not decide what
-# runs on the host. layer4-m0 HEAD imports layer2.vendors, which layer2 has on main (checked 2026-12-10).
-CODE_REFS = {"layer4-m0": "HEAD", "layer2": "origin/main"}
+# runs on the host. layer4-m0 HEAD imports layer2.vendors (which layer2 has on main, checked 2026-12-10) and
+# layer3.engines.shared (CheckpointCacheEvictor) unconditionally.
+CODE_REFS = {"layer4-m0": "HEAD", "layer2": "origin/main", "layer3": "HEAD"}
 
 
 def export_ref(repo: str, ref: str, dest: Path) -> str:
     """Write repo@ref (committed files) into dest; returns the resolved sha."""
-    src = LAYERS_ROOT / repo
+    src = paths.sibling_dir(repo)
     sha = subprocess.run(["git", "-C", str(src), "rev-parse", ref], capture_output=True, text=True, check=True).stdout.strip()
     dest.mkdir(parents=True, exist_ok=True)
     arc = subprocess.run(["git", "-C", str(src), "archive", sha], capture_output=True, check=True).stdout
@@ -217,7 +218,7 @@ def cmd_bench(args) -> int:
     if args.sync_code:
         refs = {**CODE_REFS, **dict(x.split("=", 1) for x in args.code_ref)}
         with tempfile.TemporaryDirectory() as tmp:
-            for repo in ("layer4-m0", "layer2"):
+            for repo in ("layer4-m0", "layer2", "layer3"):
                 try:
                     sha = export_ref(repo, refs[repo], Path(tmp) / repo)
                 except subprocess.CalledProcessError as e:
@@ -257,15 +258,16 @@ def cmd_bench(args) -> int:
             sp = Path(td) / "spec.json"
             sp.write_text(json.dumps(spec))
             remote.put(host, str(sp), rspec, allow_users_box=args.allow_users_box)
-        inner = (f"cd {shlex.quote(wd)}/layer4-m0 && export PYTHONPATH={shlex.quote(wd)}/layer4-m0:{shlex.quote(wd)}/layer2 && "
+        inner = (f"cd {shlex.quote(wd)}/layer4-m0 && "
+                 f"export PYTHONPATH={shlex.quote(wd)}/layer4-m0:{shlex.quote(wd)}/layer2:{shlex.quote(wd)}/layer3 && "
                  f"python3 {shlex.quote(tools)}/ladder.py {shlex.quote(rspec)}")
         if env_rec.get("runtime") in ("docker", "podman"):
             prefix = envs.container_prefix(env_rec["runtime"], cand["vendor"], env_rec["image"], host, env=spec["server"].get("engine_env"))
             script = " ".join(shlex.quote(w) for w in prefix) + " bash -lc " + shlex.quote(inner)
         else:
             script = f"source {shlex.quote(env_rec.get('venv') or '')}/bin/activate && {inner}"
-        script = (f"test -d {shlex.quote(wd)}/layer4-m0 && test -d {shlex.quote(wd)}/layer2 || "
-                  f"{{ echo 'layer4-m0/layer2 missing on host (use --sync-code)'; echo RUNARA_STATE=missing-code; exit 4; }}\n{script}")
+        script = (f"test -d {shlex.quote(wd)}/layer4-m0 && test -d {shlex.quote(wd)}/layer2 && test -d {shlex.quote(wd)}/layer3 || "
+                  f"{{ echo 'layer4-m0/layer2/layer3 missing on host (use --sync-code)'; echo RUNARA_STATE=missing-code; exit 4; }}\n{script}")
         res = remote.run(host, script, timeout_s=args.timeout, allow_users_box=args.allow_users_box)
         a.update(state=res.state, rc=res.rc, duration_s=round(res.duration_s, 1),
                  workload_results=[json.loads(ln[len("AMO_ARM "):]) for ln in res.stdout.splitlines() if ln.startswith("AMO_ARM ")],
