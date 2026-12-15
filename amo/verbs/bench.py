@@ -120,9 +120,9 @@ def server_config(arm: str, engine: str, cand: dict) -> dict:
     if arm != "optimised":
         # defaults on the SAME GPU count as the optimised candidate (equal-GPU comparison): TP over all of them
         n = engines.gpu_count(cand)
-        return {"engine": engine, "model": m.get("path") or m["repo"], "revision": None,
+        return {"engine": engine, "model": m.get("path") or m["repo"], "revision": m.get("revision"),
                 "tensor_parallel_size": n if n > 1 else None}
-    base = {"engine": engine, "model": m.get("path") or m["repo"], "revision": None,
+    base = {"engine": engine, "model": m.get("path") or m["repo"], "revision": m.get("revision"),
             "tensor_parallel_size": tp if tp > 1 else None}
     par = engines._parallel_args(engine, cand["parallelism"])[2:]          # tp goes through tensor_parallel_size
     return {**base, "extra_args": par + engines.kwarg_args(engine, cand["engine_kwargs"]),

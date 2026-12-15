@@ -177,8 +177,9 @@ def test_bench_arm_plan_and_configs(root):
     assert tcmd[:3] == ["trtllm-serve", "serve", "/root/hf/Qwen/Qwen3-30B-A3B"] and tcmd[tcmd.index("--tp_size") + 1] == "2"
     assert "--max_batch_size" not in tcmd                              # defaults: model + GPU count only
     base = bench.server_config("baseline", "vllm", c)
-    # local checkpoint path, so no --revision; TP over the candidate's GPU count (equal-GPU comparison)
-    assert base == {"engine": "vllm", "model": "/root/hf/Qwen/Qwen3-30B-A3B", "revision": None, "tensor_parallel_size": 2}
+    # model.revision still flows into config even though the actual launch uses a local path (no --revision flag):
+    # the harness contract (layer4-m0 contracts.py) requires checkpoint/revision on every run record
+    assert base == {"engine": "vllm", "model": "/root/hf/Qwen/Qwen3-30B-A3B", "revision": SHA, "tensor_parallel_size": 2}
     dp = cand(parallelism={"tp": 1, "dp": 2})
     assert bench.server_config("baseline", "vllm", dp)["tensor_parallel_size"] == 2
     assert "--data-parallel-size" in bench.server_config("optimised", "vllm", dp)["extra_args"]
