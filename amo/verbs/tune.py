@@ -219,10 +219,16 @@ def cmd_tune(args) -> int:
     else:
         noise, base_score = None, None
     gain = (win_score / base_score - 1) if (win_score and base_score) else None
-    if winner and winner["id"] != f"{cand['id']}-t0" and (gain is None or noise is None or gain <= noise):
+    # a noise floor from a single same-duration pair is itself a noisy estimate (n=2) -- seen for real: the
+    # SAME untuned config drifted more between two separate tune runs (~0.13%) than a "winning" gain of only
+    # 0.05% over a 0.034% floor. Requiring the gain to clear the floor by a safety margin, not just edge past
+    # it, is what tells a real effect from a coin flip the floor's own small sample can't resolve.
+    NOISE_MARGIN = 2.0
+    beats_noise = gain is not None and noise is not None and gain > NOISE_MARGIN * noise
+    if winner and winner["id"] != f"{cand['id']}-t0" and not beats_noise:
         decision = (f"kept the candidate's own settings: best variant {winner['id']} gained "
-                    f"{'unknown' if gain is None else f'{gain:.1%}'}, not above the noise floor "
-                    f"{'unknown' if noise is None else f'{noise:.1%}'}")
+                    f"{'unknown' if gain is None else f'{gain:.1%}'}, not clearly above the noise floor "
+                    f"{'unknown' if noise is None else f'{noise:.1%}'} ({NOISE_MARGIN:.0f}x margin required)")
         winner = next(v for v in vs if v["id"] == f"{cand['id']}-t0")
     else:
         decision = "winner beats the candidate by more than the noise floor" if winner and winner["id"] != f"{cand['id']}-t0" else "the candidate's own settings won"
