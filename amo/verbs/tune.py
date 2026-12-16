@@ -159,11 +159,18 @@ def cmd_tune(args) -> int:
     env_rec = execution.env_record(host, cand["engine"])
     if env_rec is None or not env_rec.get("ok"):
         return fail(args, f"no working env for {cand['engine']} on {host.name}; run `env create` first", rc=2)
+    t0_variant = next(v for v in vs if v["id"] == f"{cand['id']}-t0")
     evals, alive = [], vs
     for r, _ in enumerate(rounds):
         dur = args.base_duration * 2 ** r
+        last_round = r + 1 >= len(rounds)
+        # the probe gets longer each round, so a later round's absolute score is not comparable to round 0's
+        # (seen for real: round 2's survivors all jumped by about the same amount over round 0, a probe-length
+        # artifact, not the knob) -- re-measure the untuned candidate at the FINAL round's own duration too,
+        # so the final gain is ever computed between same-duration numbers, never round 0 vs a later round
+        eval_set = list(alive) + ([t0_variant] if last_round and r > 0 else [])
         scored = []
-        for v in alive:
+        for v in eval_set:
             rdir = execution.remote_out_dir(host, args.batch, slug, "tune", str(cand["id"]), f"r{r}-{v['id']}")
             spec = execution.probe_spec(v, host, env_rec, rdir, tag=f"{slug}-{v['id']}",
                                         probes=[{"concurrency": args.concurrency, "duration_s": dur,
@@ -183,6 +190,8 @@ def cmd_tune(args) -> int:
         if r == 0:
             # the candidate's own copy only serves the noise floor; it never competes past round 0
             ranked = [v for v in ranked if not v["id"].endswith("-t0rep")]
+        if last_round and r > 0:
+            ranked = [v for v in ranked if v["id"] != t0_variant["id"]]   # the final-round baseline re-run never competes
         alive = ranked[: max(1, len(ranked) // 2)] if r + 1 < len(rounds) else ranked[:1]
         if len(alive) == 1 and r + 1 >= len(rounds):
             break
@@ -190,13 +199,17 @@ def cmd_tune(args) -> int:
     r0 = {e["variant"]: e["score"] for e in evals if e["round"] == 0}
     a, b = r0.get(f"{cand['id']}-t0"), r0.get(f"{cand['id']}-t0rep")
     noise = abs(a - b) / ((a + b) / 2) if a and b else None
-    base_score = max((e["score"] for e in evals if e["variant"] == f"{cand['id']}-t0" and e["score"]), default=None)
+    win_evals = [e for e in evals if winner and e["variant"] == winner["id"] and e["score"] is not None]
     # successive halving re-measures a surviving variant with a longer probe each round specifically to screen
     # out noise -- so the winner's gain must come from its LAST (longest, most-confirmed) round, never the best
-    # of several noisy draws (max() across rounds would let a lucky round-0 draw "win" over its own round-1
-    # reconfirmation, defeating the whole point of re-measuring)
-    win_evals = [e for e in evals if winner and e["variant"] == winner["id"] and e["score"] is not None]
-    win_score = max(win_evals, key=lambda e: e["round"])["score"] if win_evals else None
+    # of several noisy draws. That same final round also carries a fresh same-duration baseline re-run (added
+    # above) when it isn't round 0, so the gain is never computed between two different probe lengths.
+    final_round = max((e["round"] for e in win_evals), default=0)
+    win_score = max((e["score"] for e in win_evals if e["round"] == final_round), default=None)
+    base_final = max((e["score"] for e in evals if e["variant"] == f"{cand['id']}-t0" and e["round"] == final_round
+                       and e["score"] is not None), default=None)
+    base_score = base_final if base_final is not None else max(
+        (e["score"] for e in evals if e["variant"] == f"{cand['id']}-t0" and e["score"]), default=None)
     gain = (win_score / base_score - 1) if (win_score and base_score) else None
     if winner and winner["id"] != f"{cand['id']}-t0" and (gain is None or noise is None or gain <= noise):
         decision = (f"kept the candidate's own settings: best variant {winner['id']} gained "
