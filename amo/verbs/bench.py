@@ -36,7 +36,7 @@ import tempfile
 from pathlib import Path
 
 from .. import config, engines, envs, execution, paths, remote
-from . import fail, out
+from . import fail, out, spec
 
 LADDER = (1, 4, 16, 32, 64, 128, 256)
 WORKLOADS = ("chat", "rag", "batch")
@@ -186,10 +186,14 @@ def cmd_bench(args) -> int:
     ladder = [int(x) for x in args.ladder.split(",") if x]
     arms = plan_arms(cand, all_c, [a for a in args.arms.split(",") if a])
     spec_cand = with_spec(cand, args.batch, slug)
+    tuned_cand, _, tune_src = spec.tuned(cand, args.batch, slug)
     for a in arms:
         if a["arm"] == "speculative" and spec_cand is None:
             a["unsupported"] = f"no kept speculative option in spec/{cand['id']}.json (run `spec plan` and `spec measure`)"
-    arm_cand = lambda a: spec_cand if a["arm"] == "speculative" else cand  # noqa: E731
+        if a["arm"] == "optimised":
+            a["tune_source"] = tune_src
+    # DESIGN.md: the optimised arm carries the tuned knobs, not just candidates.json's own engine_kwargs
+    arm_cand = lambda a: spec_cand if a["arm"] == "speculative" else (tuned_cand if a["arm"] == "optimised" else cand)  # noqa: E731
     card = cand.get("card") or host.card or "unknown-card"
     model_key = args.model_key or slug
     wd = host.workdir.rstrip("/")
@@ -241,7 +245,7 @@ def cmd_bench(args) -> int:
         if env_rec is None or not env_rec.get("ok"):
             a["unsupported"] = f"no working {a['engine']} env on {host.name} (run `env create {a['engine']}`)"
             continue
-        spec = {"arm": a["arm"], "engine": a["engine"], "model_key": model_key, "precision": cand.get("precision", "bf16"),
+        arm_spec = {"arm": a["arm"], "engine": a["engine"], "model_key": model_key, "precision": cand.get("precision", "bf16"),
                 "server": server_config(a["arm"], a["engine"], arm_cand(a)), "workloads": wl, "ladder": ladder,
                 "server_cmd": trtllm_cmd(a["arm"], cand, 8731) if a["engine"] == "trtllm" else None,
                 "gpus": engines.gpu_count(cand), "host": host.name, "session_id": session_id,
@@ -256,13 +260,13 @@ def cmd_bench(args) -> int:
         rspec = f"{out_root_remote}/spec-{a['arm']}-{a['engine']}.json"
         with tempfile.TemporaryDirectory() as td:
             sp = Path(td) / "spec.json"
-            sp.write_text(json.dumps(spec))
+            sp.write_text(json.dumps(arm_spec))
             remote.put(host, str(sp), rspec, allow_users_box=args.allow_users_box)
         inner = (f"cd {shlex.quote(wd)}/layer4-m0 && "
                  f"export PYTHONPATH={shlex.quote(wd)}/layer4-m0:{shlex.quote(wd)}/layer2:{shlex.quote(wd)}/layer3 && "
                  f"python3 {shlex.quote(tools)}/ladder.py {shlex.quote(rspec)}")
         if env_rec.get("runtime") in ("docker", "podman"):
-            prefix = envs.container_prefix(env_rec["runtime"], cand["vendor"], env_rec["image"], host, env=spec["server"].get("engine_env"))
+            prefix = envs.container_prefix(env_rec["runtime"], cand["vendor"], env_rec["image"], host, env=arm_spec["server"].get("engine_env"))
             script = " ".join(shlex.quote(w) for w in prefix) + " bash -lc " + shlex.quote(inner)
         else:
             script = f"source {shlex.quote(env_rec.get('venv') or '')}/bin/activate && {inner}"

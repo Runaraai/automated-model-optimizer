@@ -191,6 +191,20 @@ def test_bench_arm_plan_and_configs(root):
     assert opt["extra_args"][:2] == ["--ep-size", "2"] and "--max-running-requests" in opt["extra_args"]
 
 
+def test_bench_optimised_arm_uses_tuned_knobs(root, fake, capsys):
+    """DESIGN.md: the optimised arm carries the tuned knobs (tune/<id>.json's winner), not just
+    candidates.json's own engine_kwargs -- a gap the verifier found during a real onboarding run."""
+    host = _setup(root)
+    paths.write_json(paths.model_dir("b1", "qwen3-30b-a3b") / "tune" / "c0.json",
+                      {"winner": {"id": "c0-t1", "engine_kwargs": {"max_model_len": 8192, "max_num_seqs": 64}}})
+    assert cli.main(["--batch", "b1", "bench", "qwen3-30b-a3b", "--candidate", "c0", "--host", host]) == 0
+    o = capsys.readouterr().out
+    opt_line = next(ln for ln in o.splitlines() if "optimised" in ln)
+    assert "--max-num-seqs 64" in opt_line                            # tuned override, not candidates.json's 32
+    base_line = next(ln for ln in o.splitlines() if "baseline" in ln)
+    assert "engine defaults" in base_line                             # baseline/engine-default never see tuning
+
+
 def test_bench_estimate_grows_with_ladder():
     small = bench.estimate_arm_s(["chat"], [1, 4], 200, 10, False)
     big = bench.estimate_arm_s(["chat", "rag", "batch"], list(bench.LADDER), 200, 10, True)
