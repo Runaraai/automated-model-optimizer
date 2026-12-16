@@ -283,6 +283,9 @@ def serve_argv(candidate: dict[str, Any], port: int = 8000, host: str = "127.0.0
     engine = candidate["engine"]
     model = candidate["model"].get("path") or candidate["model"]["repo"]
     kwargs = dict(candidate["engine_kwargs"])
+    rev = candidate["model"].get("revision")
+    if rev and "revision" not in kwargs and "revision" in TABLES[engine]:
+        kwargs["revision"] = rev
     if engine == "vllm":
         head = ["vllm", "serve", model, "--served-model-name", SERVED_NAME]
         tail = ["--host", host, "--port", str(port)]

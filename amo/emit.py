@@ -176,10 +176,12 @@ def emit(run_dir: Path, *, model_slug: str, candidates: dict, hf: dict | None = 
                         f"ladder is run")
                 if hf and hf.get("revision"):
                     o["repository"], o["revision"] = hf.get("repo"), hf["revision"]
+                    caveat = ("" if "--revision" in (o.get("launch") or "") else
+                              " (the launch command itself carries no --revision flag because it points at "
+                              "that local copy, not the hub)")
                     o["notes"].append(f"launch assumes the checkpoint is already downloaded locally at this "
                                        f"revision; to reproduce elsewhere, download {o['repository']} at "
-                                       f"revision {o['revision']} first (the launch command itself carries no "
-                                       f"--revision flag because it points at that local copy, not the hub)")
+                                       f"revision {o['revision']} first{caveat}")
                 if o["model"] != model_slug:
                     o["notes"].append(f"model directory {o['model']!r} differs from amo slug {model_slug!r}")
                 errs = app_validate(o, tgt)
