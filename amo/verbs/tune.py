@@ -191,7 +191,12 @@ def cmd_tune(args) -> int:
     a, b = r0.get(f"{cand['id']}-t0"), r0.get(f"{cand['id']}-t0rep")
     noise = abs(a - b) / ((a + b) / 2) if a and b else None
     base_score = max((e["score"] for e in evals if e["variant"] == f"{cand['id']}-t0" and e["score"]), default=None)
-    win_score = max((e["score"] for e in evals if winner and e["variant"] == winner["id"] and e["score"]), default=None)
+    # successive halving re-measures a surviving variant with a longer probe each round specifically to screen
+    # out noise -- so the winner's gain must come from its LAST (longest, most-confirmed) round, never the best
+    # of several noisy draws (max() across rounds would let a lucky round-0 draw "win" over its own round-1
+    # reconfirmation, defeating the whole point of re-measuring)
+    win_evals = [e for e in evals if winner and e["variant"] == winner["id"] and e["score"] is not None]
+    win_score = max(win_evals, key=lambda e: e["round"])["score"] if win_evals else None
     gain = (win_score / base_score - 1) if (win_score and base_score) else None
     if winner and winner["id"] != f"{cand['id']}-t0" and (gain is None or noise is None or gain <= noise):
         decision = (f"kept the candidate's own settings: best variant {winner['id']} gained "

@@ -157,6 +157,38 @@ def test_tune_successive_halving(root, fake, capsys):
     assert rec["noise_floor"] == 0 and "beats the candidate" in rec["decision"]
 
 
+def test_tune_winner_must_hold_up_on_reconfirmation(root, fake, capsys):
+    """Successive halving re-measures a surviving variant with a longer probe specifically to screen out
+    noise -- the winner's gain must come from its LAST (most-confirmed) round, not the best of its noisy
+    draws. Mirrors a real false "tuned" verdict the verifier caught during a real onboarding run: round 0
+    gave a variant a 0.31% gain (just above a 0.21% noise floor), but round 1's reconfirmation of that same
+    variant came in at only 0.17% -- below the floor -- so the decision must keep the candidate's own
+    settings, not the knob."""
+    host = _setup(root, cand(engine="sglang", version="0.5.23", engine_kwargs={}))
+    (root / "config" / "knobs.yaml").write_text("engines:\n  sglang:\n    max_running_requests: [32]\n")
+    calls = []
+
+    def put_capture(h, local, rem, excludes=None):
+        if local.endswith("spec.json"):
+            calls.append(local)
+        return execution.remote.Result(0, "", "", 0)
+    fake.put = put_capture
+    scores = [290.5, 291.1, 291.4, 291.0]   # t0, t0rep, t1(round 0), t1(round 1) -- the real session's own numbers
+
+    def run_reply(h, s):
+        if "server_probe.py" not in s:
+            return 0, "", ""
+        n = scores[len(calls) - 1]
+        pr = {"requests": 100, "failures": 0, "output_tok_per_s": n, "ttft_p99_ms": 100.0, "req_per_s": 10, "concurrency": 64}
+        return 0, probe_reply(probes=[pr]), ""
+    fake.responder = run_reply
+    assert cli.main(["--batch", "b1", "tune", "qwen3-30b-a3b", "--candidate", "c0", "--host", host, "--execute"]) == 0
+    rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "tune" / "c0.json")
+    assert rec["winner"]["engine_kwargs"] == {}                            # kept the candidate's own settings
+    assert "kept the candidate" in rec["decision"]
+    assert round(rec["gain_over_candidate"], 5) == round(291.0 / 290.5 - 1, 5)   # the LAST round's score, not 291.4
+
+
 def test_tune_builtin_when_no_knobs(root):
     (root / "config" / "knobs.yaml").unlink(missing_ok=True)   # PART B ships knobs.yaml; this test is about its absence
     space, src = tune.search_space("sglang")
