@@ -173,9 +173,9 @@ def test_tune_winner_must_hold_up_on_reconfirmation(root, fake, capsys):
             calls.append(local)
         return execution.remote.Result(0, "", "", 0)
     fake.put = put_capture
-    # t0, t0rep, t1(round 0), then round 1 (the final round): t1 reconfirmed, then t0 re-run at the same
-    # duration for a same-length baseline -- the real session's own numbers, plus that same-duration re-run
-    scores = [290.5, 291.1, 291.4, 291.0, 290.5]
+    # t0, t0rep, t1(round 0), then round 1 (the final round): t1 reconfirmed, then t0 and t0rep both re-run
+    # at the same duration for a same-length baseline pair -- the real session's own numbers, plus that pair
+    scores = [290.5, 291.1, 291.4, 291.0, 290.5, 291.1]
 
     def run_reply(h, s):
         if "server_probe.py" not in s:
@@ -188,7 +188,7 @@ def test_tune_winner_must_hold_up_on_reconfirmation(root, fake, capsys):
     rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "tune" / "c0.json")
     assert rec["winner"]["engine_kwargs"] == {}                            # kept the candidate's own settings
     assert "kept the candidate" in rec["decision"]
-    assert round(rec["gain_over_candidate"], 5) == round(291.0 / 290.5 - 1, 5)   # the LAST round's score, not 291.4
+    assert round(rec["gain_over_candidate"], 5) == round(291.0 / 290.8 - 1, 5)   # the LAST round's score, not 291.4
 
 
 def test_tune_baseline_remeasured_at_final_round_duration(root, fake, capsys):
@@ -206,9 +206,10 @@ def test_tune_baseline_remeasured_at_final_round_duration(root, fake, capsys):
             calls.append(local)
         return execution.remote.Result(0, "", "", 0)
     fake.put = put_capture
-    # round 0: t0, t0rep, t1 -- a modest, inconclusive edge. round 1 (final): t1 reconfirmed, then t0 re-run
-    # at the same (longer) duration -- both jump by about the same amount, the real confound this fix targets.
-    scores = [285.0, 286.0, 286.5, 298.0, 297.8]
+    # round 0: t0, t0rep, t1 -- a modest, inconclusive edge. round 1 (final): t1 reconfirmed, then t0 and
+    # t0rep both re-run at the same (longer) duration -- all three jump by about the same amount, the real
+    # confound this fix targets.
+    scores = [285.0, 286.0, 286.5, 298.0, 297.8, 298.0]
 
     def run_reply(h, s):
         if "server_probe.py" not in s:
@@ -221,11 +222,47 @@ def test_tune_baseline_remeasured_at_final_round_duration(root, fake, capsys):
     rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "tune" / "c0.json")
     assert rec["winner"]["engine_kwargs"] == {}                            # kept the candidate's own settings
     assert "kept the candidate" in rec["decision"]
-    # the gain is the final round's own baseline re-run (297.8), never round 0's 285.0 -- which would have
-    # looked like a huge, bogus ~4.6% win purely from the probe getting longer
-    assert round(rec["gain_over_candidate"], 5) == round(298.0 / 297.8 - 1, 5)
+    # the gain is the final round's own baseline pair (297.8, 298.0), never round 0's 285.0 -- which would
+    # have looked like a huge, bogus ~4.6% win purely from the probe getting longer
+    assert round(rec["gain_over_candidate"], 5) == round(298.0 / 297.9 - 1, 5)
     final_round_t0 = [e for e in rec["evaluations"] if e["variant"] == "c0-t0" and e["round"] == 1]
     assert len(final_round_t0) == 1 and final_round_t0[0]["score"] == 297.8
+
+
+def test_tune_noise_floor_measured_at_final_round_duration(root, fake, capsys):
+    """round 0's noise floor comes from a short, noisy probe and can badly understate the real spread at a
+    longer duration (seen for real: a round-0 noise floor of 0.035% was an order of magnitude smaller than
+    the ~0.3-0.4% spread the same final round actually showed). If a gain were judged against round 0's tiny
+    noise floor, almost anything would look like a win. The fix re-measures BOTH t0 and t0rep at the final
+    round's own duration, so the noise floor used for the decision reflects that duration's real variance."""
+    host = _setup(root, cand(engine="sglang", version="0.5.23", engine_kwargs={}))
+    (root / "config" / "knobs.yaml").write_text("engines:\n  sglang:\n    mem_fraction_static: [0.8]\n")
+    calls = []
+
+    def put_capture(h, local, rem, excludes=None):
+        if local.endswith("spec.json"):
+            calls.append(local)
+        return execution.remote.Result(0, "", "", 0)
+    fake.put = put_capture
+    # round 0: a tiny, tight noise floor (0.05%). round 1 (final): the SAME configs show a much wider spread
+    # (~1%) at the longer duration -- t1's 0.7% edge over the final-round baseline pair is well inside that
+    # wider spread, even though it would have cleared round 0's tiny floor by 14x.
+    scores = [200.0, 200.1, 200.3, 212.5, 210.0, 212.0]
+
+    def run_reply(h, s):
+        if "server_probe.py" not in s:
+            return 0, "", ""
+        n = scores[len(calls) - 1]
+        pr = {"requests": 100, "failures": 0, "output_tok_per_s": n, "ttft_p99_ms": 100.0, "req_per_s": 10, "concurrency": 64}
+        return 0, probe_reply(probes=[pr]), ""
+    fake.responder = run_reply
+    assert cli.main(["--batch", "b1", "tune", "qwen3-30b-a3b", "--candidate", "c0", "--host", host, "--execute"]) == 0
+    rec = paths.read_json(root / "runs" / "b1" / "qwen3-30b-a3b" / "tune" / "c0.json")
+    assert rec["winner"]["engine_kwargs"] == {}                            # kept the candidate's own settings
+    assert "kept the candidate" in rec["decision"]
+    # the noise floor reported is the final round's real (wide) spread, not round 0's tiny one
+    assert round(rec["noise_floor"], 4) == round(abs(210.0 - 212.0) / ((210.0 + 212.0) / 2), 4)
+    assert rec["noise_floor"] > 0.005                                      # nowhere near round 0's ~0.0005
 
 
 def test_tune_builtin_when_no_knobs(root):
